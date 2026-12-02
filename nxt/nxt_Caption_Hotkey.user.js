@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.26
+// @version      2.27
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -907,7 +907,6 @@
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
-        if (!isUpdate) return toast(`⚠ "${title}" isn't a TX Script or an update.\nNothing was captioned – check it yourself.`, true, null, CONFIG.reportMs);
         status.busy('Waiting for the media');
         if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
           return toast('The media editor didn\'t open – press Option+C once it has', true);

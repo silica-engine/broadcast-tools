@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.2
+// @version      2.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Option+Shift+N for updates, with a confirm before each publish
@@ -190,11 +190,15 @@
   function findDurationField() {
     const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
     const sel = 'input[class*="player__StyledDurationField"], [class*="player__Wrapper"] input[data-show-frames]';
+    // The controls hold two such fields: the playhead timecode (left) and the duration (right) – take the last
+    const last = (root) => [...root.querySelectorAll(sel)].filter(visible).pop() || null;
     for (let el = tb && tb.parentElement; el; el = el.parentElement) {
-      const f = [...el.querySelectorAll(sel)].find(visible);
+      const ctl = [...el.querySelectorAll('[class*="player__StyledControls"]')].find(visible);
+      const f = ctl ? last(ctl) : last(el);
       if (f) return f;
     }
-    return [...document.querySelectorAll(sel)].find(visible) || null;
+    const ctl = [...document.querySelectorAll('[class*="player__StyledControls"]')].find(visible);
+    return ctl ? last(ctl) : last(document);
   }
   const toFrames = (tc) => {
     const m = /^(\d+):(\d{2}):(\d{2})[.:;](\d{2})$/.exec(norm(tc));
