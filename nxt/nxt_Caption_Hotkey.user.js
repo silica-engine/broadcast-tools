@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.23
+// @version      2.24
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -89,7 +89,7 @@
   //   Option+N        → QC: open the top row in the list → check the script has its one clip block
   //                     (playoff-tagged items: several clips, the first is used)
   //                     → "View in full editor" on that clip → wait for the clip editor
-  //                     → caption as Option+C (safeguards included)
+  //                     → caption as Shift+Option+C, i.e. with the media refresh (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
   //   Esc at any point → stop straight away: no more clicks, waits or retries
 
@@ -896,7 +896,7 @@
       busy = false;
       status.release();
     }
-    if (ready) await createCaptions(CONFIG.refreshMedia);
+    if (ready) await createCaptions(true);   // QC always refreshes the media first, like Shift+Option+C
   }
 
   // nxt Approve Hotkey (Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
