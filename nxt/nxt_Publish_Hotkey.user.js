@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.3
+// @version      2.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Option+Shift+N for updates, with a confirm before each publish
@@ -453,12 +453,20 @@
     });
   }
 
-  // After Publish All: the button disappears, gets disabled, or the page moves on. Anything else = not confirmed.
+  // After Publish All, nxt greys the button out and shows Abort (while it runs), then Unpublish All
+  // and a "Published" badge. Needs the greyed button plus one of those – anything else = not confirmed.
+  const hasButton = (re) => [...document.querySelectorAll('button')].some((b) => visible(b) && re.test(norm(b.textContent)));
+  const hasPublishedBadge = () => {
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) if (norm(n.nodeValue) === 'Published' && visible(n.parentElement)) return true;
+    return false;
+  };
   async function publishWentThrough(btn) {
-    const url = location.href;
-    return !!await waitFor(() => !btn.isConnected || !visible(btn) || btn.disabled ||
-      btn.getAttribute('aria-disabled') === 'true' || location.href !== url || norm(btn.textContent) !== CONFIG.publishAllLabel,
-    10000);
+    return !!await waitFor(() => {
+      const b = btn.isConnected ? btn : findPublishAll();
+      const greyed = !b || b.disabled || b.getAttribute('aria-disabled') === 'true';
+      return greyed && (hasButton(/^Abort$/i) || hasButton(/^Unpublish All$/i) || hasPublishedBadge());
+    }, 10000);
   }
 
   // Back from the publish page to the media (the editor's own Go Back button)
