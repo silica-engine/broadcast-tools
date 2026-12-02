@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Player Speed
 // @namespace    nxt.tools
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
-// @description  Adds a 2x button to the nxt media player. Click it to switch between normal and double speed (remembered across items)
+// @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.5x → 2x (remembered across items)
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -15,14 +15,15 @@
 
   // ---- Settings ----
   const CONFIG = {
-    fastSpeed: 2,
+    speeds: [1, 1.5, 2],   // the button cycles through these
     controls: '[class*="player__StyledControls"]',  // the player's control bar – the button goes at its end
   };
 
-  const STORE = 'nxtPlayerFast';
-  let fast = false;
-  try { fast = localStorage.getItem(STORE) === '1'; } catch (e) { /* ignore */ }
-  const wantRate = () => (fast ? CONFIG.fastSpeed : 1);
+  const STORE = 'nxtPlayerSpeed';
+  let rate = 1;
+  try { const v = parseFloat(localStorage.getItem(STORE)); if (CONFIG.speeds.includes(v)) rate = v; } catch (e) { /* ignore */ }
+  const wantRate = () => rate;
+  const fast = () => rate !== 1;
 
   // Set the speed on every video/audio element, and put it back whenever nxt loads a new item or resets it
   const apply = (el) => {
@@ -34,13 +35,14 @@
   }, true));
 
   function paint(btn) {
-    btn.textContent = `${CONFIG.fastSpeed}x`;
-    btn.title = fast ? 'Playing at double speed – click for normal speed' : 'Click for double speed';
-    btn.setAttribute('aria-pressed', String(fast));
+    const next = CONFIG.speeds[(CONFIG.speeds.indexOf(rate) + 1) % CONFIG.speeds.length];
+    btn.textContent = `${rate}x`;
+    btn.title = `Playing at ${rate}x – click for ${next}x`;
+    btn.setAttribute('aria-pressed', String(fast()));
     Object.assign(btn.style, {
-      background: fast ? '#2563eb' : 'transparent',
-      color: fast ? '#fff' : 'inherit',
-      opacity: fast ? '1' : '0.7',
+      background: fast() ? '#2563eb' : 'transparent',
+      color: fast() ? '#fff' : 'inherit',
+      opacity: fast() ? '1' : '0.7',
     });
   }
 
@@ -57,8 +59,8 @@
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      fast = !fast;
-      try { localStorage.setItem(STORE, fast ? '1' : '0'); } catch (err) { /* ignore */ }
+      rate = CONFIG.speeds[(CONFIG.speeds.indexOf(rate) + 1) % CONFIG.speeds.length];
+      try { localStorage.setItem(STORE, String(rate)); } catch (err) { /* ignore */ }
       applyAll();
       document.querySelectorAll('.nxt-speed-btn').forEach(paint);
       btn.blur();   // keep Space working for play/pause
@@ -74,7 +76,7 @@
       if (ctl.parentElement && ctl.parentElement.closest(CONFIG.controls)) return;   // outermost bar only
       if (!ctl.querySelector(':scope > .nxt-speed-btn')) ctl.appendChild(makeButton());
     });
-    if (fast) applyAll();
+    if (fast()) applyAll();
   }
   new MutationObserver(() => {
     if (!queued) { queued = true; setTimeout(ensure, 200); }
