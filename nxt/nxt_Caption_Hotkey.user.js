@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.27
+// @version      2.28
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -71,10 +71,8 @@
     // nxt Approve Hotkey's Option+Shift+N approves, then hands over to this.
     qcKey: 'KeyN',
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
-    qcMultiTag: /\bPLAYOFFS?\b/i,
-    qcMediaTag: /\bUPDATES\b/i,     // updates are media items straight in the list (no TX Script) – captioned directly
-    scriptIcon: 'lu-text',
-    qcTag: 'FOR QC APPROVAL',           // the list's icon for a TX Script row    // items with this tag hold several clips – only the first is captioned
+    qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
+    scriptIcon: 'lu-text',           // the list's icon for a TX Script row; any other row is media, captioned directly
     openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
@@ -761,24 +759,13 @@
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
   // Always the top row: approved items drop out of the QC list, so the top one is the next to do
-  // Tags column (last cell), split into tags
-  const rowTags = (r) => {
-    const cells = r.querySelectorAll('[class*="cell__ContentWrapper"]');
-    return norm(cells[cells.length - 1]?.textContent).toUpperCase().split(/\s*,\s*/).filter(Boolean);
-  };
   // The title of the last item Option+N opened – after an approval it's skipped even if it lingers in the list
   // (the approved title can differ from the row's, e.g. when approved from the clip rather than the script)
   let lastOpened = '';
 
-  // skip: titles to pass over. Rows already tagged APPROVED are never picked, and if the list shows
-  // FOR QC APPROVAL tags at all, only rows carrying that tag are picked.
+  // skip: titles to pass over (the item just approved, in case it's still in the list)
   function pickTopRow(skip) {
-    const rows = listRows();
-    const listHasQcTag = rows.some((r) => rowTags(r).includes(CONFIG.qcTag));
-    const row = rows.find((r) => {
-      const tags = rowTags(r);
-      return !skip.has(rowTitle(r)) && !tags.includes('APPROVED') && (!listHasQcTag || tags.includes(CONFIG.qcTag));
-    });
+    const row = listRows().find((r) => !skip.has(rowTitle(r)));
     return row ? { row } : { done: true };
   }
 
@@ -879,7 +866,8 @@
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
       const skip = new Set(approved ? [approved, lastOpened].filter(Boolean) : []);
-      let title = '', multi = false, isScript = true, isUpdate = false, res = 'gone';
+      if (approved) { status.busy('Waiting for the list to update'); await sleep(1000); }   // let the approved item leave the list
+      let title = '', multi = false, isScript = true, res = 'gone';
       for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
         const pick = pickTopRow(skip);
         if (pick.done) {
@@ -890,7 +878,6 @@
         const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
         const tags = norm(cells[cells.length - 1]?.textContent);
         multi = CONFIG.qcMultiTag.test(tags);
-        isUpdate = CONFIG.qcMediaTag.test(tags);
         isScript = pick.row.querySelector('[data-icon]')?.getAttribute('data-icon') === CONFIG.scriptIcon;
         status.busy('Opening ' + title.slice(0, 40));
         log('QC next:', title, attempt ? '(retry)' : '');
@@ -898,12 +885,6 @@
       }
       if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
       lastOpened = title;
-      // Hard stop if what opened is already approved (e.g. the item just done, still on its way out of the list)
-      const openTags = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="promoted-tags__Name"]')]
-        .filter(visible).map((e) => norm(e.textContent).toUpperCase());
-      if (approved && title === approved || openTags.includes('APPROVED')) {
-        return toast(`⚠ "${title}" is already approved – nothing captioned.\nPress Option+N once the list has updated.`, true, null, CONFIG.reportMs);
-      }
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
