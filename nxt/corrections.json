@@ -318,7 +318,12 @@
     "Nova Castrin": "Novocastrian",
     "Nova Castrins": "Novocastrians",
     "Nova Castrian": "Novocastrian",
-    "Nova Castrians": "Novocastrians"
+    "Nova Castrians": "Novocastrians",
+    "Minmai": "Minmi",
+    "Temworth": "Tamworth",
+    "Wollsend": "Wallsend"
   },
-  "patterns": []
+  "patterns": [
+    { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
+  ]
 }
