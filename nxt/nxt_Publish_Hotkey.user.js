@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.4
+// @version      2.5
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Option+Shift+N for updates, with a confirm before each publish
@@ -501,6 +501,8 @@
         return false;
       }
       log('Published', t.name);
+      status.done('Published ' + t.name, 1500);
+      await sleep(1000);   // stay on the publish page a moment so you can see it went through
     }
     if (!await backToMedia(title)) { toast('Published, but couldn\'t get back to the media – approve it with Option+Shift+A', true); return false; }
     status.done('Published ' + letters.map((l) => CONFIG.prefix + l + target.code).join(' + '), 2500);
