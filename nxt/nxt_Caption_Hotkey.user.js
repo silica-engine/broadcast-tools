@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.33
+// @version      2.34
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -829,33 +829,55 @@
     return 'This script\'s clip isn\'t the usual TX clip';
   }
 
-  // The clip block's "View in full editor" button (top right of the clip; shows on hover).
-  // Only inside the script editor. Exactly one, or with `first` (playoffs) the topmost one.
-  function findFullEditorButton(first) {
-    const roots = [...document.querySelectorAll('[contenteditable]')]
-      .filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
+  // The clip block's "View in full editor" button (top right of the clip; may only show on hover).
+  // It must belong to the FIRST clip, which checkScript() has confirmed is the TX clip:
+  // either there's one button per clip (so the first button is the first clip's), or – when only the
+  // hovered clip shows one – the single button sits in the same block as the first clip's player.
+  const scriptRoots = () => [...document.querySelectorAll('[contenteditable]')]
+    .filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
+  const docOrder = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  function fullEditorButtons() {
     const hits = new Set();
-    for (const r of roots) {
+    for (const r of scriptRoots()) {
       r.querySelectorAll('[title^="View in full editor"], [aria-label^="View in full editor"]')
         .forEach((b) => hits.add(b.closest('button, [role="button"]') || b));
     }
-    const list = [...hits].filter((b) => b.isConnected);
-    if (first && list.length > 1) {
-      return list.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+    return [...hits].filter((b) => b.isConnected).sort(docOrder);
+  }
+  function clipPlayers() {
+    const out = [];
+    for (const r of scriptRoots()) {
+      const ps = [...r.querySelectorAll('[class*="player__StyledRoot"]')];
+      out.push(...(ps.length ? ps : [...r.querySelectorAll('video')]).filter(visible));
     }
-    return list.length === 1 ? list[0] : null;
+    return out.sort(docOrder);
+  }
+  // True if btn and player share a block that holds no other clip player
+  function sameBlock(btn, player) {
+    let a = btn;
+    while (a && !a.contains(player)) a = a.parentElement;
+    if (!a) return false;
+    const ps = [...a.querySelectorAll('[class*="player__StyledRoot"], video')];
+    return ps.every((p) => p === player || player.contains(p) || p.contains(player));
+  }
+  function firstClipButton(clips) {
+    const btns = fullEditorButtons();
+    if (btns.length === clips) return btns[0];
+    if (btns.length === 1) {
+      const first = clipPlayers()[0];
+      if (first && sameBlock(btns[0], first)) return btns[0];
+    }
+    return null;
   }
 
-  async function openClip(first) {
-    let btn = findFullEditorButton(first);
+  // clips: how many clip blocks the script has (from checkScript)
+  async function openClip(clips) {
+    let btn = firstClipButton(clips);
     if (!btn) {
-      // It may only render on hover – hover the clip's video area and look again
-      const roots = [...document.querySelectorAll('[contenteditable]')].filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
-      for (const r of roots) {
-        const v = [...r.querySelectorAll('video, img, [class*="player__"]')].find(visible);
-        if (v) mouse(v, ['pointerover', 'mouseover', 'pointerenter', 'mouseenter', 'pointermove', 'mousemove']);
-      }
-      btn = await waitFor(() => findFullEditorButton(first), 2000);
+      // It may only show on hover – hover the FIRST clip's player and look again
+      const first = clipPlayers()[0];
+      if (first) mouse(first, ['pointerover', 'mouseover', 'pointerenter', 'mouseenter', 'pointermove', 'mousemove']);
+      btn = await waitFor(() => firstClipButton(clips), 2000);
     }
     if (!btn) return false;
     await settle();
@@ -863,8 +885,6 @@
     return true;
   }
 
-  // Click + double-click straight away (double-click is what opens it). The row is looked up by title
-  // each time, as the list can shift under us. Returns true, false (didn't open) or 'gone' (row vanished).
   // ---- Updates: cut to length ----
   // The player's duration box is the LAST duration field in its controls (the first is the playhead clock)
   function findDurationField() {
@@ -908,6 +928,8 @@
     return ok ? null : `Couldn't cut it to ${tc} – set the length yourself`;
   }
 
+  // Click + double-click straight away (double-click is what opens it). The row is looked up by its key
+  // each time, as the list can shift under us. Returns true, false (didn't open) or 'gone' (row vanished).
   async function openRow(key, title) {
     const find = () => listRows().find((r) => rowKey(r) === key);
     const before = headerTitles().filter((t) => t !== title);
@@ -978,7 +1000,7 @@
       if (problem) return toast(`⚠ ${problem}.\nNothing was captioned – check "${title}" yourself.`, true, null, CONFIG.reportMs);
 
       status.busy('Opening the clip');
-      if (!await openClip(multi)) {
+      if (!await openClip(scriptEvents().events.length)) {
         return toast('Couldn\'t find "View in full editor" on the clip – open it yourself, then press Option+C', true);
       }
       if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {

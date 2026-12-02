@@ -32,6 +32,8 @@
     "Kincumber Evoka": "Kincumber Avoca",
     "Kincumber Avoka": "Kincumber Avoca",
     "Kincumber A Voca": "Kincumber Avoca",
+    "Kincumber of Oka": "Kincumber Avoca",
+    "Kincumber of Ocha": "Kincumber Avoca",
     "Kashiwa Resort": "Kashiwa Reysol",
     "Belamble": "Bilambil",
     "Beersdorf": "Beyersdorf",
@@ -326,7 +328,9 @@
     "Minmai": "Minmi",
     "Temworth": "Tamworth",
     "Wollsend": "Wallsend",
-    "Rickson Wingrove": "Rixon Wingrove"
+    "Rickson Wingrove": "Rixon Wingrove",
+    "David Crisofulli": "David Crisafulli",
+    "Crisofulli": "Crisafulli"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
