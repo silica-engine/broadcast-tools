@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.21
+// @version      2.22
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -737,9 +737,10 @@
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
   // Always the top row: approved items drop out of the QC list, so the top one is the next to do
-  function pickTopRow() {
-    const rows = listRows();
-    return rows.length ? { row: rows[0] } : { done: true };
+  // skip: a title to pass over (the item just approved, which can linger in the list for a moment)
+  function pickTopRow(skip) {
+    const row = listRows().find((r) => rowTitle(r) !== skip);
+    return row ? { row } : { done: true };
   }
 
   // Read the script (a Lexical editor) without touching it, and find its event blocks
@@ -811,23 +812,25 @@
     return true;
   }
 
-  async function openRow(row, title) {
+  // Click + double-click straight away (double-click is what opens it). The row is looked up by title
+  // each time, as the list can shift under us. Returns true, false (didn't open) or 'gone' (row vanished).
+  async function openRow(title) {
+    const find = () => listRows().find((r) => rowTitle(r) === title);
     const before = headerTitles().filter((t) => t !== title);
-    row.scrollIntoView({ block: 'nearest' });
-    await frame();
-    click(row);
-    await settle();
     const opened = () => headerTitles().includes(title) && !headerTitles().some((t) => before.includes(t));
-    if (!await waitFor(opened, 1500)) {
-      const again = listRows().find((r) => rowTitle(r) === title) || row;
-      mouse(again, ['dblclick']);
-      if (!await waitFor(opened, CONFIG.openTimeoutMs)) return false;
-    }
+    let row = find();
+    if (!row) return 'gone';
+    row.scrollIntoView({ block: 'nearest' });
+    click(row);
+    row = find();
+    if (!row) return 'gone';
+    mouse(row, ['dblclick']);
+    if (!await waitFor(() => opened() || !find(), CONFIG.openTimeoutMs)) return false;
+    if (!opened()) return 'gone';
     await settle();
     return true;
   }
-
-  // approved: title nxt Approve Hotkey just approved – wait for it to leave the list before opening the top row
+  // approved: title nxt Approve Hotkey just approved – skipped if it's still in the list
   async function qcNext(approved) {
     if (busy) return toast('Still finishing the last step – press Option+N again when it\'s done', true);
     start = now();
@@ -835,23 +838,22 @@
     cancelled = false;
     let ready = false;
     try {
-      if (approved && listRows().length) {
-        status.busy('Waiting for the list to update');
-        if (!await waitFor(() => (listRows()[0] ? rowTitle(listRows()[0]) : '') !== approved, 8000)) {
-          return toast(`"${approved}" is still at the top of the list – press Option+N once it's gone`, true);
+      // If the row vanishes mid-open (the list refreshing), pick the top row again – once
+      let title = '', multi = false, res = 'gone';
+      for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
+        const pick = pickTopRow(approved);
+        if (pick.done) {
+          if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
+          return status.done('QC list finished – no more items', 4000);
         }
+        title = rowTitle(pick.row);
+        const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
+        multi = CONFIG.qcMultiTag.test(norm(cells[cells.length - 1]?.textContent));
+        status.busy('Opening ' + title.slice(0, 40));
+        log('QC next:', title, attempt ? '(retry)' : '');
+        res = await openRow(title);
       }
-      const pick = pickTopRow();
-      if (pick.done) {
-        if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
-        return status.done('QC list finished – no more items', 4000);
-      }
-      const title = rowTitle(pick.row);
-      const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
-      const multi = CONFIG.qcMultiTag.test(norm(cells[cells.length - 1]?.textContent));
-      status.busy('Opening ' + title.slice(0, 40));
-      log('QC next:', title);
-      if (!await openRow(pick.row, title)) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
+      if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
 
       // Script check – wait a moment for the editor to load its content
       let problem = 'Couldn\'t read the script';
