@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.30
+// @version      2.31
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -768,14 +768,29 @@
   const headerTitles = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')]
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
-  // Always the top row: approved items drop out of the QC list, so the top one is the next to do
-  // The title of the last item Option+N opened – after an approval it's skipped even if it lingers in the list
-  // (the approved title can differ from the row's, e.g. when approved from the clip rather than the script)
-  let lastOpened = '';
+  // Rows can share a title (e.g. the CEC and LGC versions of one promo), so a row is identified by its
+  // thumbnail, or failing that its title + tags
+  const rowKey = (r) => {
+    const img = r.querySelector('img[src]');
+    if (img) return img.getAttribute('src');
+    const cells = r.querySelectorAll('[class*="cell__ContentWrapper"]');
+    return rowTitle(r) + '|' + norm(cells[cells.length - 1]?.textContent);
+  };
+  const isOpenRow = (r) => r.getAttribute('data-open-in-editor') === 'true';
 
-  // skip: titles to pass over (the item just approved, in case it's still in the list)
-  function pickTopRow(skip) {
-    const row = listRows().find((r) => !skip.has(rowTitle(r)));
+  // The last row Option+N opened – after an approval it's skipped even if it lingers in the list
+  let lastOpenedKey = '';
+
+  // Always the top row (approved items drop out of the list), passing over the row that was just approved
+  function pickTopRow(approved) {
+    const rows = listRows();
+    let skip = null;
+    if (approved) {
+      skip = rows.find((r) => lastOpenedKey && rowKey(r) === lastOpenedKey) ||
+        rows.find(isOpenRow) ||
+        (rows.filter((r) => rowTitle(r) === approved).length === 1 ? rows.find((r) => rowTitle(r) === approved) : null);
+    }
+    const row = rows.find((r) => r !== skip);
     return row ? { row } : { done: true };
   }
 
@@ -893,10 +908,16 @@
     return ok ? null : `Couldn't cut it to ${tc} – set the length yourself`;
   }
 
-  async function openRow(title) {
-    const find = () => listRows().find((r) => rowTitle(r) === title);
+  async function openRow(key, title) {
+    const find = () => listRows().find((r) => rowKey(r) === key);
     const before = headerTitles().filter((t) => t !== title);
-    const opened = () => headerTitles().includes(title) && !headerTitles().some((t) => before.includes(t));
+    // nxt marks the row that's open in the editor – the surest sign, as the previous item can have the same title
+    const flagged = listRows().some((r) => r.hasAttribute('data-open-in-editor'));
+    const opened = () => {
+      const r = find();
+      if (flagged && !(r && isOpenRow(r))) return false;
+      return headerTitles().includes(title) && !headerTitles().some((t) => before.includes(t));
+    };
     let row = find();
     if (!row) return 'gone';
     row.scrollIntoView({ block: 'nearest' });
@@ -918,11 +939,10 @@
     let ready = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
-      const skip = new Set(approved ? [approved, lastOpened].filter(Boolean) : []);
       if (approved) { status.busy('Waiting for the list to update'); await sleep(1000); }   // let the approved item leave the list
       let title = '', multi = false, isScript = true, res = 'gone';
       for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
-        const pick = pickTopRow(skip);
+        const pick = pickTopRow(approved);
         if (pick.done) {
           if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
           return status.done('QC list finished – no more items', 4000);
@@ -934,10 +954,11 @@
         isScript = pick.row.querySelector('[data-icon]')?.getAttribute('data-icon') === CONFIG.scriptIcon;
         status.busy('Opening ' + title.slice(0, 40));
         log('QC next:', title, attempt ? '(retry)' : '');
-        res = await openRow(title);
+        const key = rowKey(pick.row);
+        res = await openRow(key, title);
+        if (res === true) lastOpenedKey = key;
       }
       if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
-      lastOpened = title;
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
