@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.29
+// @version      2.30
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -879,15 +879,16 @@
     if (have === want) return null;
     if (have < want) return `This update is only ${toTimecode(have)} – shorter than ${tc}, so it wasn't cut`;
     log('Cutting', field.value, '→', tc);
+    // As done by hand: click into the box, type the seconds (e.g. "15"), press Enter
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    click(field);
     field.focus({ preventScroll: true });
-    field.select?.();
-    setter.call(field, tc);
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    enter(field, 'keydown'); enter(field, 'keypress'); enter(field, 'keyup');
     await settle();
-    field.blur();
+    const box = findDurationField() || field;
+    setter.call(box, String(rule.seconds));
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    enter(box, 'keydown'); enter(box, 'keypress'); enter(box, 'keyup');
+    await settle();
     const ok = await waitFor(() => { const f = findDurationField(); return f && toFrames(f.value) === want; }, 3000);
     return ok ? null : `Couldn't cut it to ${tc} – set the length yourself`;
   }
