@@ -331,7 +331,10 @@
     "Rickson Wingrove": "Rixon Wingrove",
     "David Crisofulli": "David Crisafulli",
     "Crisofulli": "Crisafulli",
-    "Currie Currie": "Kurri Kurri"
+    "Currie Currie": "Kurri Kurri",
+    "Moorwollomba": "Murwillumbah",
+    "Moorwillumbah": "Murwillumbah",
+    "Murwillumba": "Murwillumbah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
