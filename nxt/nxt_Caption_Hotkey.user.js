@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.22
+// @version      2.23
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -104,7 +104,15 @@
   const CANCELLED = new Error('Cancelled with Esc');
   let cancelled = false;
   const checkCancel = () => { if (cancelled) throw CANCELLED; };
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r())).then(checkCancel);
+  // A short wait that still runs when the tab is in the background or the window isn't focused:
+  // requestAnimationFrame stops in a hidden tab, so wake on the next page change or after 50 ms instead
+  const tick = () => new Promise((r) => {
+    let t = 0;
+    const mo = new MutationObserver(() => { mo.disconnect(); clearTimeout(t); r(); });
+    mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(() => { mo.disconnect(); r(); }, 50);
+  });
+  const frame = () => tick().then(checkCancel);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)).then(checkCancel);
   const settle = () => sleep(CONFIG.stepDelayMs);
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
@@ -333,8 +341,20 @@
   async function chooseOption(sel, name) {
     if (norm(sel.textContent) === name) return true;
     mouse(sel.querySelector('[class*="select__StyledValueContainer"]') || sel, ['pointerdown', 'mousedown']);
-    const option = await waitFor(() => [...document.querySelectorAll('[role="option"], [id*="-option-"]')]
-      .find((o) => visible(o) && norm(o.textContent) === name));
+    const findOpt = () => [...document.querySelectorAll('[role="option"], [id*="-option-"]')]
+      .find((o) => visible(o) && norm(o.textContent) === name);
+    let option = await waitFor(findOpt, 800);
+    if (!option) {
+      // With the window unfocused the dropdown never gets focus, so mousedown doesn't open it.
+      // Tell it it's focused and press ↓, which opens it without needing real focus.
+      const input = sel.querySelector('input');
+      if (input) {
+        input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        input.dispatchEvent(new FocusEvent('focus'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }));
+      }
+      option = await waitFor(findOpt);
+    }
     if (!option) { closeMenu(); return false; }
     await settle();
     mouse(option, ['pointerover', 'mouseover', 'pointermove', 'mousemove']);

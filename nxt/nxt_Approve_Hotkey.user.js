@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Approve Hotkey
 // @namespace    nxt.tools
-// @version      2.2
+// @version      2.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED. Option+Shift+N approves, then opens the next QC item and captions it (needs nxt Caption Hotkey)
@@ -49,7 +49,15 @@
   const CANCELLED = new Error('Cancelled with Esc');
   let cancelled = false, lastEsc = -1;
   const checkCancel = () => { if (cancelled) throw CANCELLED; };
-  const rawFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  // A short wait that still runs when the tab is in the background or the window isn't focused:
+  // requestAnimationFrame stops in a hidden tab, so wake on the next page change or after 50 ms instead
+  const tick = () => new Promise((r) => {
+    let t = 0;
+    const mo = new MutationObserver(() => { mo.disconnect(); clearTimeout(t); r(); });
+    mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    t = setTimeout(() => { mo.disconnect(); r(); }, 50);
+  });
+  const rawFrame = tick;
   const rawSleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const frame = () => rawFrame().then(checkCancel);
   const sleep = (ms) => rawSleep(ms).then(checkCancel);
