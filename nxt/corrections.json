@@ -75,7 +75,6 @@
     "Kalen": "Kalyn",
     "McDougal's Hill": "McDougalls Hill",
     "McDougal’s Hill": "McDougalls Hill",
-    "King Cumber": "Kincumber",
     "brake indenter": "break and enter",
     "eastern nor easterly": "east to nor'easterly",
     "eastern or easterly": "east to nor'easterly",
@@ -312,7 +311,14 @@
     "Adam Morey": "Adam Murray",
     "Adam Murry": "Adam Murray",
     "Adam Murrie": "Adam Murray",
-    "Adam Moray": "Adam Murray"
+    "Adam Moray": "Adam Murray",
+    "Heatherbray": "Heatherbrae",
+    "Heather Bray": "Heatherbrae",
+    "Tom Heyman": "Tom Hayman",
+    "Nova Castrin": "Novocastrian",
+    "Nova Castrins": "Novocastrians",
+    "Nova Castrian": "Novocastrian",
+    "Nova Castrians": "Novocastrians"
   },
   "patterns": []
 }
