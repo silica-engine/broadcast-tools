@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Storyboard Hotkey
 // @namespace    nxt.tools
-// @version      5.0
+// @version      5.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
-// @description  Select an item (in the browser, or click into the open item's panel) and press Option+S (Alt+S on Windows) to open the storyboard it's used in
+// @description  Select an item (in the browser, or click into the open item's panel) and press Ctrl+Option+S (Ctrl+Alt+S on Windows) to open the storyboard it's used in
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -16,7 +16,7 @@
   // ---- Settings ----
   const CONFIG = {
     key: 'KeyS',
-    alt: true, ctrl: false, shift: false, meta: false,  // alt = Option on Mac
+    alt: true, ctrl: true, shift: false, meta: false,  // alt = Option on Mac
     usedInLabel: 'Used In',
     storyboardIcon: 'nxt-board',
     timeoutMs: 4000,

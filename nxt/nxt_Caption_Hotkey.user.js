@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.34
+// @version      2.35
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
-// @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
+// @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
 // @match        *://nxt.winnetwork.local/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -33,10 +33,10 @@
   // ---- Settings ----
   const CONFIG = {
     key: 'KeyC',
-    alt: true, ctrl: false, meta: false,  // alt = Option on Mac
+    alt: true, ctrl: true, meta: false,  // alt = Option on Mac
     // Refresh media (Edit Media → Exit to Media) before creating subtitles?
     // Adding Shift to the hotkey does the opposite of this for that press.
-    refreshMedia: false,
+    refreshMedia: true,
     transcribeTab: 'TRANSCRIBE',
     editLabel: 'Edit Media',
     exitLabels: ['Update Media', 'Exit to Media'],  // edit view's way out – first one found wins, in this order
@@ -58,17 +58,17 @@
     ],
     timeoutMs: 8000,
     stepDelayMs: 400,  // pause before and after each click so nxt can catch up – raise if it still trips
-    fixKey: 'KeyF',        // Option+F: run the corrections again on the subtitles that are open
+    fixKey: 'KeyF',        // Ctrl+Option+F: run the corrections again on the subtitles that are open
     subtitlesWaitMs: 15000,  // after Create Subtitles, how long to wait for the lines to appear
     suggestFixes: false,   // offer a corrections.json line when you fix a word by hand (turned off)
     highlightFixes: true,  // outline auto-corrected lines in amber until you click into them
     reportMs: 8000,        // how long a warning with several lines stays up
-    autoPlay: true,        // press Play once captions are created (Option+F doesn't)
+    autoPlay: true,        // press Play once captions are created (Ctrl+Option+F doesn't)
     // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
     warnOtherUser: true,
     warnExisting: true,
-    // QC flow: Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
-    // nxt Approve Hotkey's Option+Shift+N approves, then hands over to this.
+    // QC flow: Ctrl+Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
+    // nxt Approve Hotkey's Ctrl+Option+Shift+N approves, then hands over to this.
     qcKey: 'KeyN',
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
     qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
@@ -94,15 +94,15 @@
   //
   //   → wait for the subtitle lines → apply CORRECTIONS
   //
-  //   Option+C        → refreshMedia setting as above
-  //   Shift+Option+C  → the other way round
-  //   Option+F        → apply CORRECTIONS only
-  //   Option+N        → QC: open the top row in the list → check the script has its one clip block
+  //   Ctrl+Option+C        → refreshMedia setting as above (on: refresh first)
+  //   Ctrl+Option+Shift+C  → the other way round (no refresh)
+  //   Ctrl+Option+F        → apply CORRECTIONS only
+  //   Ctrl+Option+N        → QC: open the top row in the list → check the script has its one clip block
   //                     (playoff-tagged items: several clips, the first is used;
   //                      media rows (updates): no script – cut to the bulletin's length, then captioned)
   //                     → "View in full editor" on that clip → wait for the clip editor
-  //                     → caption as Shift+Option+C, i.e. with the media refresh (safeguards included)
-  //   Option+C again while it waits for re-transcription → skip the wait, press CC now
+  //                     → caption as Ctrl+Option+C, i.e. with the media refresh (safeguards included)
+  //   Ctrl+Option+C again while it waits for re-transcription → skip the wait, press CC now
   //   Esc at any point → stop straight away: no more clicks, waits or retries
 
   // Messages: toasts only when you need to act or something went wrong.
@@ -741,7 +741,7 @@
       if (RULES.length) {
         status.busy('Waiting for subtitles');
         if (await waitForSubtitles()) res = await applyCorrections();
-        else notes.push('Subtitles didn\'t appear in time – press Option+F to correct them once they do');
+        else notes.push('Subtitles didn\'t appear in time – press Ctrl+Option+F to correct them once they do');
       }
       focusPlayer();
       if (CONFIG.autoPlay) await playMedia();
@@ -758,7 +758,7 @@
     }
   }
 
-  // ---- QC flow (Option+N) ----
+  // ---- QC flow (Ctrl+Option+N) ----
   // The list: whatever asset list is open (each person's QC bookmark differs). Rows are virtualised,
   // so order them by their position rather than DOM order.
   const listRows = () => [...document.querySelectorAll('[data-row-container]')]
@@ -778,7 +778,7 @@
   };
   const isOpenRow = (r) => r.getAttribute('data-open-in-editor') === 'true';
 
-  // The last row Option+N opened – after an approval it's skipped even if it lingers in the list
+  // The last row Ctrl+Option+N opened – after an approval it's skipped even if it lingers in the list
   let lastOpenedKey = '';
 
   // Always the top row (approved items drop out of the list), passing over the row that was just approved
@@ -954,7 +954,7 @@
   }
   // approved: title nxt Approve Hotkey just approved – skipped if it's still in the list
   async function qcNext(approved) {
-    if (busy) return toast('Still finishing the last step – press Option+N again when it\'s done', true);
+    if (busy) return toast('Still finishing the last step – press Ctrl+Option+N again when it\'s done', true);
     start = now();
     busy = true;
     cancelled = false;
@@ -980,17 +980,17 @@
         res = await openRow(key, title);
         if (res === true) lastOpenedKey = key;
       }
-      if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
+      if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Ctrl+Option+C`, true);
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
         status.busy('Waiting for the media');
         if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
-          return toast('The media editor didn\'t open – press Option+C once it has', true);
+          return toast('The media editor didn\'t open – press Ctrl+Option+C once it has', true);
         }
         status.busy('Cutting to length');
         const cut = await cutToLength(title);
-        if (cut) return toast(`⚠ ${cut}.\nNothing was captioned – fix it, then press Shift+Option+C.`, true, null, CONFIG.reportMs);
+        if (cut) return toast(`⚠ ${cut}.\nNothing was captioned – fix it, then press Ctrl+Option+C.`, true, null, CONFIG.reportMs);
         ready = true;
       } else {
 
@@ -1001,10 +1001,10 @@
 
       status.busy('Opening the clip');
       if (!await openClip(scriptEvents().events.length)) {
-        return toast('Couldn\'t find "View in full editor" on the clip – open it yourself, then press Option+C', true);
+        return toast('Couldn\'t find "View in full editor" on the clip – open it yourself, then press Ctrl+Option+C', true);
       }
       if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
-        return toast('The clip editor didn\'t open – open the clip, then press Option+C', true);
+        return toast('The clip editor didn\'t open – open the clip, then press Ctrl+Option+C', true);
       }
       ready = true;
       }
@@ -1016,10 +1016,10 @@
       busy = false;
       status.release();
     }
-    if (ready) await createCaptions(true);   // QC always refreshes the media first, like Shift+Option+C
+    if (ready) await createCaptions(true);   // QC always refreshes the media first, like Ctrl+Option+C
   }
 
-  // nxt Approve Hotkey (Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
+  // nxt Approve Hotkey (Ctrl+Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
   document.addEventListener('nxt-qc-next', () => {
     const t = document.documentElement.dataset.nxtQcApproved || '';
     delete document.documentElement.dataset.nxtQcApproved;

@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.6
+// @version      2.7
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
-// @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Option+Shift+N for updates: it fills in each publish and carries on once you click Publish All
+// @description  In the media editor, press Ctrl+Option+P (Ctrl+Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Ctrl+Option+Shift+N for updates: it fills in each publish and carries on once you click Publish All
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -16,7 +16,7 @@
   // ---- Settings ----
   const CONFIG = {
     key: 'KeyP',
-    alt: true, ctrl: false, shift: false, meta: false,  // alt = Option on Mac
+    alt: true, ctrl: true, shift: false, meta: false,  // alt = Option on Mac
     publishToLabel: 'Publish To',
     destination: 'ARKHUB - Updates / News Content',
     publishAllLabel: 'Publish All',
@@ -55,7 +55,7 @@
   // The script never presses Publish All – that's always a person's click.
   // LGC: once you've clicked Publish All, the next press on the same media asks: 1 = Gold Coast (G), 2 = Lismore (L) again.
   //
-  // QC (nxt Approve Hotkey, Option+Shift+N on an UPDATES item): same name + duration checks, fills in the
+  // QC (nxt Approve Hotkey, Ctrl+Option+Shift+N on an UPDATES item): same name + duration checks, fills in the
   // publish page, then waits for YOU to click Publish All (the script still never clicks it). Once it's gone
   // through: a second's pause, back to the media. LIS/LGC does L, then G the same way. Esc stops it.
 
@@ -473,14 +473,14 @@
       }
       status.busy('Publishing ' + t.name);
       if (!await publishWentThrough(findPublishAll() || btn)) {
-        toast(`⚠ Couldn't confirm ${t.name} was published – check it, then approve with Option+Shift+A`, true, 8000);
+        toast(`⚠ Couldn't confirm ${t.name} was published – check it, then approve with Ctrl+Option+A`, true, 8000);
         return false;
       }
       log('Published', t.name);
       status.done('Published ' + t.name, 1500);
       await sleep(1000);   // stay on the publish page a moment so you can see it went through
     }
-    if (!await backToMedia(title)) { toast('Published, but couldn\'t get back to the media – approve it with Option+Shift+A', true); return false; }
+    if (!await backToMedia(title)) { toast('Published, but couldn\'t get back to the media – approve it with Ctrl+Option+A', true); return false; }
     status.done('Published ' + letters.map((l) => CONFIG.prefix + l + target.code).join(' + '), 2500);
     return true;
   }
