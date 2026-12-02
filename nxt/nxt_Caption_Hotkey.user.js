@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.19
+// @version      2.20
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -86,7 +86,8 @@
   //   Shift+Option+C  → the other way round
   //   Option+F        → apply CORRECTIONS only
   //   Option+N        → QC: open the next row in the list → check the script has its one clip block
-  //                     → wait for the clip editor → caption as Option+C (safeguards included)
+  //                     → "View in full editor" on that clip → wait for the clip editor
+  //                     → caption as Option+C (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
 
   // Messages: toasts only when you need to act or something went wrong.
@@ -776,6 +777,37 @@
     return 'This script\'s clip isn\'t the usual TX clip';
   }
 
+  // The clip block's "View in full editor" button (top right of the clip; shows on hover).
+  // Only inside the script editor, and only if there's exactly one.
+  function findFullEditorButton() {
+    const roots = [...document.querySelectorAll('[contenteditable]')]
+      .filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
+    const hits = new Set();
+    for (const r of roots) {
+      r.querySelectorAll('[title^="View in full editor"], [aria-label^="View in full editor"]')
+        .forEach((b) => hits.add(b.closest('button, [role="button"]') || b));
+    }
+    const list = [...hits].filter((b) => b.isConnected);
+    return list.length === 1 ? list[0] : null;
+  }
+
+  async function openClip() {
+    let btn = findFullEditorButton();
+    if (!btn) {
+      // It may only render on hover – hover the clip's video area and look again
+      const roots = [...document.querySelectorAll('[contenteditable]')].filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
+      for (const r of roots) {
+        const v = [...r.querySelectorAll('video, img, [class*="player__"]')].find(visible);
+        if (v) mouse(v, ['pointerover', 'mouseover', 'pointerenter', 'mouseenter', 'pointermove', 'mousemove']);
+      }
+      btn = await waitFor(findFullEditorButton, 2000);
+    }
+    if (!btn) return false;
+    await settle();
+    click(btn);   // plain click, no ⌘ – opens in this tab
+    return true;
+  }
+
   async function openRow(row, title) {
     const before = headerTitles().filter((t) => t !== title);
     row.scrollIntoView({ block: 'nearest' });
@@ -812,7 +844,10 @@
       await waitFor(() => !(problem = checkScript()), 3000);
       if (problem) return toast(`⚠ ${problem}.\nNothing was captioned – check "${title}" yourself.`, true, null, CONFIG.reportMs);
 
-      status.busy('Waiting for the clip');
+      status.busy('Opening the clip');
+      if (!await openClip()) {
+        return toast('Couldn\'t find "View in full editor" on the clip – open it yourself, then press Option+C', true);
+      }
       if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
         return toast('The clip editor didn\'t open – open the clip, then press Option+C', true);
       }
