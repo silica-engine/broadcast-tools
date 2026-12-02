@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.24
+// @version      2.26
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -71,7 +71,10 @@
     // nxt Approve Hotkey's Option+Shift+N approves, then hands over to this.
     qcKey: 'KeyN',
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
-    qcMultiTag: /\bPLAYOFFS?\b/i,    // items with this tag hold several clips – only the first is captioned
+    qcMultiTag: /\bPLAYOFFS?\b/i,
+    qcMediaTag: /\bUPDATES\b/i,     // updates are media items straight in the list (no TX Script) – captioned directly
+    scriptIcon: 'lu-text',
+    qcTag: 'FOR QC APPROVAL',           // the list's icon for a TX Script row    // items with this tag hold several clips – only the first is captioned
     openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
@@ -87,7 +90,8 @@
   //   Shift+Option+C  → the other way round
   //   Option+F        → apply CORRECTIONS only
   //   Option+N        → QC: open the top row in the list → check the script has its one clip block
-  //                     (playoff-tagged items: several clips, the first is used)
+  //                     (playoff-tagged items: several clips, the first is used;
+  //                      UPDATES-tagged media rows: no script, captioned straight away)
   //                     → "View in full editor" on that clip → wait for the clip editor
   //                     → caption as Shift+Option+C, i.e. with the media refresh (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
@@ -757,9 +761,24 @@
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
   // Always the top row: approved items drop out of the QC list, so the top one is the next to do
-  // skip: a title to pass over (the item just approved, which can linger in the list for a moment)
+  // Tags column (last cell), split into tags
+  const rowTags = (r) => {
+    const cells = r.querySelectorAll('[class*="cell__ContentWrapper"]');
+    return norm(cells[cells.length - 1]?.textContent).toUpperCase().split(/\s*,\s*/).filter(Boolean);
+  };
+  // The title of the last item Option+N opened – after an approval it's skipped even if it lingers in the list
+  // (the approved title can differ from the row's, e.g. when approved from the clip rather than the script)
+  let lastOpened = '';
+
+  // skip: titles to pass over. Rows already tagged APPROVED are never picked, and if the list shows
+  // FOR QC APPROVAL tags at all, only rows carrying that tag are picked.
   function pickTopRow(skip) {
-    const row = listRows().find((r) => rowTitle(r) !== skip);
+    const rows = listRows();
+    const listHasQcTag = rows.some((r) => rowTags(r).includes(CONFIG.qcTag));
+    const row = rows.find((r) => {
+      const tags = rowTags(r);
+      return !skip.has(rowTitle(r)) && !tags.includes('APPROVED') && (!listHasQcTag || tags.includes(CONFIG.qcTag));
+    });
     return row ? { row } : { done: true };
   }
 
@@ -859,21 +878,42 @@
     let ready = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
-      let title = '', multi = false, res = 'gone';
+      const skip = new Set(approved ? [approved, lastOpened].filter(Boolean) : []);
+      let title = '', multi = false, isScript = true, isUpdate = false, res = 'gone';
       for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
-        const pick = pickTopRow(approved);
+        const pick = pickTopRow(skip);
         if (pick.done) {
           if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
           return status.done('QC list finished – no more items', 4000);
         }
         title = rowTitle(pick.row);
         const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
-        multi = CONFIG.qcMultiTag.test(norm(cells[cells.length - 1]?.textContent));
+        const tags = norm(cells[cells.length - 1]?.textContent);
+        multi = CONFIG.qcMultiTag.test(tags);
+        isUpdate = CONFIG.qcMediaTag.test(tags);
+        isScript = pick.row.querySelector('[data-icon]')?.getAttribute('data-icon') === CONFIG.scriptIcon;
         status.busy('Opening ' + title.slice(0, 40));
         log('QC next:', title, attempt ? '(retry)' : '');
         res = await openRow(title);
       }
       if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
+      lastOpened = title;
+      // Hard stop if what opened is already approved (e.g. the item just done, still on its way out of the list)
+      const openTags = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="promoted-tags__Name"]')]
+        .filter(visible).map((e) => norm(e.textContent).toUpperCase());
+      if (approved && title === approved || openTags.includes('APPROVED')) {
+        return toast(`⚠ "${title}" is already approved – nothing captioned.\nPress Option+N once the list has updated.`, true, null, CONFIG.reportMs);
+      }
+
+      if (!isScript) {
+        // Updates: the row is the media itself – no script to check, it opens straight into the editor
+        if (!isUpdate) return toast(`⚠ "${title}" isn't a TX Script or an update.\nNothing was captioned – check it yourself.`, true, null, CONFIG.reportMs);
+        status.busy('Waiting for the media');
+        if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
+          return toast('The media editor didn\'t open – press Option+C once it has', true);
+        }
+        ready = true;
+      } else {
 
       // Script check – wait a moment for the editor to load its content
       let problem = 'Couldn\'t read the script';
@@ -888,6 +928,7 @@
         return toast('The clip editor didn\'t open – open the clip, then press Option+C', true);
       }
       ready = true;
+      }
     } catch (err) {
       if (err === CANCELLED) { status.done('Cancelled'); return; }
       console.error('[nxt-caption]', err);

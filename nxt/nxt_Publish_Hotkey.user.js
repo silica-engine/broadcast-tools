@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.1
+// @version      2.2
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
-// @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you)
+// @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Option+Shift+N for updates, with a confirm before each publish
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -54,6 +54,10 @@
   //       → put the name in the name field → STOP.
   // The script never presses Publish All – that's always a person's click.
   // LGC: once you've clicked Publish All, the next press on the same media asks: 1 = Gold Coast (G), 2 = Lismore (L) again.
+  //
+  // QC (nxt Approve Hotkey, Option+Shift+N on an UPDATES item): same name + duration checks, then a confirm box
+  // shows the name – Enter or click publishes it (nothing is published without that). LIS/LGC does L, then goes
+  // back to the media and does G with its own confirm. Ends back on the media so it can be approved.
 
   // Messages: toasts only when you need to act or something went wrong.
   // Progress and "done" use a small status pill (bottom-right): a pulsing dot while the script
@@ -327,16 +331,10 @@
     log('You published', pending.name);
   }, true);
 
-  async function openPublish() {
-    const title = mediaTitle();
-    if (!title) return toast('Couldn\'t read the media title – open the media first', true);
-    const target = await workOutName(title);
-    if (!target) return;   // you pressed Esc – nothing to say
-    if (target.error) return toast(target.error, true);
-    if (!await checkDuration(target.code)) return;
+  // From the media: ⋮ → Publish To → ARKHUB → fill in the name. Returns the name field, or null (with a toast).
+  async function openPublishPage(target, title) {
     status.busy('Opening publish page');
     log('Target:', target);
-
     const more = findMoreButton();
     if (!more) return toast('No ⋮ menu found – open the media first', true);
     click(more);
@@ -360,9 +358,21 @@
     setValue(field, target.name);
     await sleep(CONFIG.stepDelayMs);
     if (field.value !== target.name) return toast(`Name didn't stick – type ${target.name} yourself`, true);
+    field.blur();
+    return field;
+  }
+
+  async function openPublish() {
+    const title = mediaTitle();
+    if (!title) return toast('Couldn\'t read the media title – open the media first', true);
+    const target = await workOutName(title);
+    if (!target) return;   // you pressed Esc – nothing to say
+    if (target.error) return toast(target.error, true);
+    if (!await checkDuration(target.code)) return;
+    const field = await openPublishPage(target, title);
+    if (!field) return;
 
     ssSet(SS_PENDING, { ...target, url: location.href });
-    field.blur();
     status.done(`${target.name} · check it, then ${CONFIG.publishAllLabel}`, 5000);
   }
 
@@ -385,6 +395,122 @@
       status.release();
     }
   }
+
+  // ---- QC: publish with a confirm (asked for by nxt Approve Hotkey) ----
+  const findPublishAll = () => [...document.querySelectorAll('[class*="publish-editor__StyledForm"] button, button')]
+    .find((b) => visible(b) && norm(b.textContent) === CONFIG.publishAllLabel) || null;
+
+  // Big clear box: Enter or the button publishes, Esc or Cancel doesn't
+  function confirmPublish(name, title, nth) {
+    status.release();
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      Object.assign(wrap.style, { position: 'fixed', inset: '0', background: 'rgba(0,0,0,.55)', zIndex: 2147483647,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', font: '15px system-ui', pointerEvents: 'auto' });
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin', 'focusout']
+        .forEach((t) => wrap.addEventListener(t, (e) => e.stopPropagation()));
+      const box = document.createElement('div');
+      Object.assign(box.style, { background: '#1f1f1f', color: '#eee', borderRadius: '10px', padding: '22px 24px',
+        maxWidth: '460px', boxShadow: '0 10px 40px rgba(0,0,0,.6)', borderTop: '5px solid #3b82f6' });
+      const h = document.createElement('div');
+      h.textContent = `Publish this update${nth ? ` (${nth})` : ''}?`;
+      Object.assign(h.style, { fontWeight: '700', fontSize: '18px', marginBottom: '10px' });
+      const n = document.createElement('div');
+      n.textContent = name;
+      Object.assign(n.style, { font: '700 20px ui-monospace, monospace', margin: '6px 0 8px', color: '#fff' });
+      const t = document.createElement('div');
+      t.textContent = title + '\nThen it will be approved.';
+      Object.assign(t.style, { whiteSpace: 'pre-line', color: '#aaa', marginBottom: '18px' });
+      const btns = document.createElement('div');
+      Object.assign(btns.style, { display: 'flex', gap: '10px', justifyContent: 'flex-end' });
+      const mk = (label, bg) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        Object.assign(b.style, { padding: '9px 16px', borderRadius: '6px', border: '0', font: '600 15px system-ui',
+          cursor: 'pointer', background: bg, color: '#fff' });
+        return b;
+      };
+      const cancel = mk('Cancel (Esc)', '#444');
+      const ok = mk('Publish (Enter)', '#2563eb');
+      btns.append(cancel, ok);
+      box.append(h, n, t, btns);
+      wrap.appendChild(box);
+      const finish = (v) => { window.removeEventListener('keydown', onKey, true); wrap.remove(); resolve(v); };
+      const onKey = (e) => {
+        if (!e.isTrusted) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+        else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); finish(true); }
+      };
+      cancel.addEventListener('click', () => finish(false));
+      ok.addEventListener('click', () => finish(true));
+      window.addEventListener('keydown', onKey, true);
+      document.body.appendChild(wrap);
+      ok.focus();
+    });
+  }
+
+  // After Publish All: the button disappears, gets disabled, or the page moves on. Anything else = not confirmed.
+  async function publishWentThrough(btn) {
+    const url = location.href;
+    return !!await waitFor(() => !btn.isConnected || !visible(btn) || btn.disabled ||
+      btn.getAttribute('aria-disabled') === 'true' || location.href !== url || norm(btn.textContent) !== CONFIG.publishAllLabel,
+    10000);
+  }
+
+  // Back from the publish page to the media (the editor's own Go Back button)
+  async function backToMedia(title) {
+    const back = [...document.querySelectorAll('button[title="Go Back"]')].find(visible);
+    if (back) click(back); else history.back();
+    return !!await waitFor(() => !onPublishPage() && mediaTitle() === title && findMoreButton(), CONFIG.pageTimeoutMs);
+  }
+
+  // Returns true once every version is published and we're back on the media
+  async function qcPublish() {
+    const title = mediaTitle();
+    if (!title || onPublishPage()) { toast('Open the update\'s media first – nothing published', true); return false; }
+    ssSet(SS_NEXT, null);   // QC does both Lismore versions itself
+    const target = await workOutName(title);
+    if (!target) return false;
+    if (target.error) { toast(target.error, true); return false; }
+    if (!await checkDuration(target.code)) return false;
+    const letters = [target.letter, ...(CONFIG.secondPublish[target.letter] ? [CONFIG.secondPublish[target.letter]] : [])];
+    for (let i = 0; i < letters.length; i++) {
+      const t = { ...target, letter: letters[i], name: CONFIG.prefix + letters[i] + target.code + yymmdd() };
+      if (i && !await backToMedia(title)) { toast(`Couldn't get back to the media for ${t.name} – nothing more published`, true); return false; }
+      if (!await openPublishPage(t, title)) return false;
+      const go = await confirmPublish(t.name, title, letters.length > 1 ? `${i + 1} of ${letters.length}` : '');
+      if (!go) { status.done('Not published – nothing approved', 3000); return false; }
+      const btn = findPublishAll();
+      if (!btn) { toast(`Couldn't find ${CONFIG.publishAllLabel} – publish ${t.name} yourself`, true); return false; }
+      status.busy('Publishing ' + t.name);
+      click(btn);
+      if (!await publishWentThrough(btn)) {
+        toast(`⚠ Couldn't confirm ${t.name} was published – check it, then approve with Option+Shift+A`, true, 8000);
+        return false;
+      }
+      log('Published', t.name);
+    }
+    if (!await backToMedia(title)) { toast('Published, but couldn\'t get back to the media – approve it with Option+Shift+A', true); return false; }
+    status.done('Published ' + letters.map((l) => CONFIG.prefix + l + target.code).join(' + '), 2500);
+    return true;
+  }
+
+  // nxt Approve Hotkey asks with this event and waits for 'nxt-qc-publish-done' (result on <html>)
+  document.addEventListener('nxt-qc-publish', async () => {
+    let ok = false;
+    if (!busy) {
+      start = now();
+      busy = true;
+      try { ok = await qcPublish(); } catch (err) {
+        console.error('[nxt-publish]', err);
+        closeMenus();
+        toast('Something went wrong publishing – nothing approved', true);
+      } finally { busy = false; status.release(); }
+    }
+    document.documentElement.dataset.nxtQcPublishResult = ok ? 'ok' : 'fail';
+    document.dispatchEvent(new Event('nxt-qc-publish-done'));
+  });
+  document.documentElement.dataset.nxtPublish = 'ready';
 
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;

@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Approve Hotkey
 // @namespace    nxt.tools
-// @version      2.3
+// @version      2.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
-// @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED. Option+Shift+N approves, then opens the next QC item and captions it (needs nxt Caption Hotkey)
+// @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED. Option+Shift+N approves, then opens the next QC item and captions it (needs nxt Caption Hotkey; UPDATES items are published first with nxt Publish Hotkey, with a confirm)
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -17,7 +17,8 @@
   const CONFIG = {
     key: 'KeyA',
     alt: true, ctrl: false, shift: true, meta: false,   // Option+Shift+A (alt = Option on Mac) – shift guards against accidental presses
-    qcKey: 'KeyN',          // Option+Shift+N: approve, then nxt Caption Hotkey opens the next QC item and captions it
+    qcKey: 'KeyN',
+    publishTag: 'UPDATES',  // Option+Shift+N publishes these (via nxt Publish Hotkey, with a confirm) before approving          // Option+Shift+N: approve, then nxt Caption Hotkey opens the next QC item and captions it
     usedInLabel: 'Used In',
     storyboardIcon: 'nxt-board',
     fromColumn: 'FOR QC APPROVAL',
@@ -450,11 +451,40 @@
 
   // Option+Shift+N: approve, then hand over to nxt Caption Hotkey for the next item.
   // Stops after the approval if anything went wrong (the toast says what).
+  // UPDATES: ask nxt Publish Hotkey to publish (it confirms each one with you), and wait for its answer
+  function publishFirst() {
+    return new Promise((resolve) => {
+      const done = () => {
+        document.removeEventListener('nxt-qc-publish-done', done);
+        const ok = document.documentElement.dataset.nxtQcPublishResult === 'ok';
+        delete document.documentElement.dataset.nxtQcPublishResult;
+        resolve(ok);
+      };
+      document.addEventListener('nxt-qc-publish-done', done);
+      document.dispatchEvent(new Event('nxt-qc-publish'));
+    });
+  }
+
+  let qcRunning = false;
   async function approveAndNext() {
+    if (qcRunning || busy) return;
     if (document.documentElement.dataset.nxtCaption !== 'ready') {
       return toast('nxt Caption Hotkey isn\'t installed or is out of date – nothing approved');
     }
+    qcRunning = true;
+    try { await approveAndNextRun(); } finally { qcRunning = false; }
+  }
+
+  async function approveAndNextRun() {
     const t0 = now();
+    const tags = promotedTags() || [];
+    if (tags.includes(CONFIG.publishTag) && !columnCount(CONFIG.fromColumn)) {
+      if (document.documentElement.dataset.nxtPublish !== 'ready') {
+        return toast('This update needs publishing first, but nxt Publish Hotkey isn\'t installed or is out of date – nothing approved');
+      }
+      if (!await publishFirst()) return;   // Publish Hotkey has already said why
+      if (lastEsc > t0) return status.done('Published – stopped there (Esc)');
+    }
     const title = await approve();
     if (!title) return;
     if (lastEsc > t0) return status.done('Approved – stopped there (Esc)');
