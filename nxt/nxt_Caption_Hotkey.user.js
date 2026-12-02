@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.15
+// @version      2.16
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes
@@ -64,6 +64,9 @@
     highlightFixes: true,  // outline auto-corrected lines in amber until you click into them
     reportMs: 8000,        // how long a warning with several lines stays up
     autoPlay: true,        // press Play once captions are created (Option+F doesn't)
+    // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
+    warnOtherUser: true,
+    warnExisting: true,
     debug: false,
   };
 
@@ -370,6 +373,69 @@
     return true;
   }
 
+  // ---- Safeguards ----
+  // Someone else in the item: nxt shows their avatar just left of the title (your own never shows there)
+  function otherUsers() {
+    const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
+    const row = tb && (tb.closest('[data-nxt-toolbar]') || tb.parentElement);
+    if (!row) return 0;
+    return [...row.querySelectorAll('[class*="toolbar__StyledPresence"] [data-avatar]')].filter(visible).length;
+  }
+
+  // A clear yes/no box. Cancel is the default: Esc or Enter cancels, only the orange button continues.
+  function confirmBox(title, body, okLabel) {
+    status.release();
+    return new Promise((resolve) => {
+      const wrap = document.createElement('div');
+      Object.assign(wrap.style, { position: 'fixed', inset: '0', background: 'rgba(0,0,0,.55)', zIndex: 2147483647,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', font: '15px system-ui',
+        pointerEvents: 'auto' });   // nxt's open dialog turns pointer events off on the page
+      // Keep clicks and focus here from reaching nxt, which would read them as "clicked outside" and close its dialog
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin', 'focusout']
+        .forEach((t) => wrap.addEventListener(t, (e) => e.stopPropagation()));
+      const box = document.createElement('div');
+      Object.assign(box.style, { background: '#1f1f1f', color: '#eee', borderRadius: '10px', padding: '22px 24px',
+        maxWidth: '440px', boxShadow: '0 10px 40px rgba(0,0,0,.6)', borderTop: '5px solid #f59e0b' });
+      const h = document.createElement('div');
+      h.textContent = '⚠ ' + title;
+      Object.assign(h.style, { fontWeight: '700', fontSize: '18px', marginBottom: '10px' });
+      const p = document.createElement('div');
+      p.textContent = body;
+      Object.assign(p.style, { whiteSpace: 'pre-line', lineHeight: '1.45', marginBottom: '18px', color: '#ccc' });
+      const btns = document.createElement('div');
+      Object.assign(btns.style, { display: 'flex', gap: '10px', justifyContent: 'flex-end' });
+      const mk = (label, bg) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        Object.assign(b.style, { padding: '9px 16px', borderRadius: '6px', border: '0', font: '600 15px system-ui',
+          cursor: 'pointer', background: bg, color: '#fff' });
+        return b;
+      };
+      const cancel = mk('Cancel – leave it', '#444');
+      const ok = mk(okLabel, '#b45309');
+      btns.append(cancel, ok);
+      box.append(h, p, btns);
+      wrap.appendChild(box);
+      const finish = (v) => { document.removeEventListener('keydown', onKey, true); wrap.remove(); resolve(v); };
+      const onKey = (e) => {
+        if (e.key === 'Escape' || (e.key === 'Enter' && document.activeElement !== ok)) {
+          e.preventDefault(); e.stopPropagation(); finish(false);
+        }
+      };
+      cancel.addEventListener('click', () => finish(false));
+      ok.addEventListener('click', () => finish(true));
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(wrap);
+      cancel.focus();
+    });
+  }
+
+  const cancelDialog = async () => {
+    const b = findDialogButton('Cancel');
+    if (b) click(b); else closeMenu();
+    await settle();
+  };
+
   // ---- Corrections ----
   const grid = () => document.querySelector('[role="grid"][aria-label="Subtitles"]');
   const lines = () => { const g = grid(); return g ? [...g.querySelectorAll('textarea[placeholder="Content"]')] : []; };
@@ -583,6 +649,13 @@
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
+      if (CONFIG.warnOtherUser && otherUsers() &&
+          !await confirmBox('Someone else is in this item',
+            'Another person has this item open right now and may be working on the captions.\n\n' +
+            'Check with them before captioning, or you could overwrite their work.',
+            'Caption anyway')) {
+        return status.done('Cancelled – nothing changed');
+      }
       status.busy(refresh ? 'Refreshing media' : 'Creating captions');
 
       if (!await openTranscribe()) return;
@@ -595,6 +668,16 @@
       // Wait for the dialog, set the style if a rule matches, then confirm
       if (!await waitFor(() => findDialogButtonAny(CONFIG.createLabels))) return toast('Create Subtitles dialog didn\'t open', true);
       await settle();
+      // nxt labels the button "Overwrite Subtitles" when the item already has subtitles
+      if (CONFIG.warnExisting && findDialogButton('Overwrite Subtitles') &&
+          !await confirmBox('This item already has captions',
+            'Captioning again will replace the existing captions, including any fixes someone has made by hand.\n\n' +
+            'Only continue if you\'re sure they should be redone.',
+            'Replace captions')) {
+        await cancelDialog();
+        return status.done('Cancelled – captions kept');
+      }
+      status.busy('Creating captions');
       if (!await applyStyle()) return;
       if (!await step('"Create/Overwrite Subtitles" in the dialog', () => findDialogButtonAny(CONFIG.createLabels))) return;
 
