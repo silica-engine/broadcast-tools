@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.32
+// @version      2.33
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -60,7 +60,7 @@
     stepDelayMs: 400,  // pause before and after each click so nxt can catch up – raise if it still trips
     fixKey: 'KeyF',        // Option+F: run the corrections again on the subtitles that are open
     subtitlesWaitMs: 15000,  // after Create Subtitles, how long to wait for the lines to appear
-    suggestFixes: true,    // offer a corrections.json line when you fix a word by hand
+    suggestFixes: false,   // offer a corrections.json line when you fix a word by hand (turned off)
     highlightFixes: true,  // outline auto-corrected lines in amber until you click into them
     reportMs: 8000,        // how long a warning with several lines stays up
     autoPlay: true,        // press Play once captions are created (Option+F doesn't)
