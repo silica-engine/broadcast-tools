@@ -321,7 +321,8 @@
     "Nova Castrians": "Novocastrians",
     "Minmai": "Minmi",
     "Temworth": "Tamworth",
-    "Wollsend": "Wallsend"
+    "Wollsend": "Wallsend",
+    "Rickson Wingrove": "Rixon Wingrove"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
