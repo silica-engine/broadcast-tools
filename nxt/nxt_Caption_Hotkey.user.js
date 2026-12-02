@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.17
+// @version      2.18
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
-// @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
+// @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes
 // @match        *://nxt.winnetwork.local/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -64,14 +64,6 @@
     highlightFixes: true,  // outline auto-corrected lines in amber until you click into them
     reportMs: 8000,        // how long a warning with several lines stays up
     autoPlay: true,        // press Play once captions are created (Option+F doesn't)
-    // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
-    warnOtherUser: true,
-    warnExisting: true,
-    // QC flow: Option+N opens the next item in the open list (e.g. the QC bookmark) and captions it.
-    // nxt Approve Hotkey's Option+Shift+N approves, then hands over to this.
-    qcKey: 'KeyN',
-    qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
-    openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
 
@@ -85,8 +77,6 @@
   //   Option+C        → refreshMedia setting as above
   //   Shift+Option+C  → the other way round
   //   Option+F        → apply CORRECTIONS only
-  //   Option+N        → QC: open the next row in the list → check the script has its one clip block
-  //                     → wait for the clip editor → caption as Option+C (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
 
   // Messages: toasts only when you need to act or something went wrong.
@@ -380,72 +370,6 @@
     return true;
   }
 
-  // ---- Safeguards ----
-  // Someone else in the item: nxt shows their avatar just left of the title (your own never shows there)
-  function otherUsers() {
-    let n = 0;
-    for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
-      if (!visible(tb)) continue;
-      const row = tb.closest('[data-nxt-toolbar]') || tb.parentElement;
-      n += [...row.querySelectorAll('[class*="toolbar__StyledPresence"] [data-avatar]')].filter(visible).length;
-    }
-    return n;
-  }
-
-  // A clear yes/no box. Cancel is the default: Esc or Enter cancels, only the orange button continues.
-  function confirmBox(title, body, okLabel) {
-    status.release();
-    return new Promise((resolve) => {
-      const wrap = document.createElement('div');
-      Object.assign(wrap.style, { position: 'fixed', inset: '0', background: 'rgba(0,0,0,.55)', zIndex: 2147483647,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', font: '15px system-ui',
-        pointerEvents: 'auto' });   // nxt's open dialog turns pointer events off on the page
-      // Keep clicks and focus here from reaching nxt, which would read them as "clicked outside" and close its dialog
-      ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin', 'focusout']
-        .forEach((t) => wrap.addEventListener(t, (e) => e.stopPropagation()));
-      const box = document.createElement('div');
-      Object.assign(box.style, { background: '#1f1f1f', color: '#eee', borderRadius: '10px', padding: '22px 24px',
-        maxWidth: '440px', boxShadow: '0 10px 40px rgba(0,0,0,.6)', borderTop: '5px solid #f59e0b' });
-      const h = document.createElement('div');
-      h.textContent = '⚠ ' + title;
-      Object.assign(h.style, { fontWeight: '700', fontSize: '18px', marginBottom: '10px' });
-      const p = document.createElement('div');
-      p.textContent = body;
-      Object.assign(p.style, { whiteSpace: 'pre-line', lineHeight: '1.45', marginBottom: '18px', color: '#ccc' });
-      const btns = document.createElement('div');
-      Object.assign(btns.style, { display: 'flex', gap: '10px', justifyContent: 'flex-end' });
-      const mk = (label, bg) => {
-        const b = document.createElement('button');
-        b.textContent = label;
-        Object.assign(b.style, { padding: '9px 16px', borderRadius: '6px', border: '0', font: '600 15px system-ui',
-          cursor: 'pointer', background: bg, color: '#fff' });
-        return b;
-      };
-      const cancel = mk('Cancel – leave it', '#444');
-      const ok = mk(okLabel, '#b45309');
-      btns.append(cancel, ok);
-      box.append(h, p, btns);
-      wrap.appendChild(box);
-      const finish = (v) => { document.removeEventListener('keydown', onKey, true); wrap.remove(); resolve(v); };
-      const onKey = (e) => {
-        if (e.key === 'Escape' || (e.key === 'Enter' && document.activeElement !== ok)) {
-          e.preventDefault(); e.stopPropagation(); finish(false);
-        }
-      };
-      cancel.addEventListener('click', () => finish(false));
-      ok.addEventListener('click', () => finish(true));
-      document.addEventListener('keydown', onKey, true);
-      document.body.appendChild(wrap);
-      cancel.focus();
-    });
-  }
-
-  const cancelDialog = async () => {
-    const b = findDialogButton('Cancel');
-    if (b) click(b); else closeMenu();
-    await settle();
-  };
-
   // ---- Corrections ----
   const grid = () => document.querySelector('[role="grid"][aria-label="Subtitles"]');
   const lines = () => { const g = grid(); return g ? [...g.querySelectorAll('textarea[placeholder="Content"]')] : []; };
@@ -659,13 +583,6 @@
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
-      if (CONFIG.warnOtherUser && otherUsers() &&
-          !await confirmBox('Someone else is in this item',
-            'Another person has this item open right now and may be working on the captions.\n\n' +
-            'Check with them before captioning, or you could overwrite their work.',
-            'Caption anyway')) {
-        return status.done('Cancelled – nothing changed');
-      }
       status.busy(refresh ? 'Refreshing media' : 'Creating captions');
 
       if (!await openTranscribe()) return;
@@ -678,16 +595,6 @@
       // Wait for the dialog, set the style if a rule matches, then confirm
       if (!await waitFor(() => findDialogButtonAny(CONFIG.createLabels))) return toast('Create Subtitles dialog didn\'t open', true);
       await settle();
-      // nxt labels the button "Overwrite Subtitles" when the item already has subtitles
-      if (CONFIG.warnExisting && findDialogButton('Overwrite Subtitles') &&
-          !await confirmBox('This item already has captions',
-            'Captioning again will replace the existing captions, including any fixes someone has made by hand.\n\n' +
-            'Only continue if you\'re sure they should be redone.',
-            'Replace captions')) {
-        await cancelDialog();
-        return status.done('Cancelled – captions kept');
-      }
-      status.busy('Creating captions');
       if (!await applyStyle()) return;
       if (!await step('"Create/Overwrite Subtitles" in the dialog', () => findDialogButtonAny(CONFIG.createLabels))) return;
 
@@ -711,135 +618,8 @@
     }
   }
 
-  // ---- QC flow (Option+N) ----
-  // The list: whatever asset list is open (each person's QC bookmark differs). Rows are virtualised,
-  // so order them by their position rather than DOM order.
-  const listRows = () => [...document.querySelectorAll('[data-row-container]')]
-    .filter((r) => visible(r) && !r.closest('[data-nxt-board-item-container]'))
-    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-  const rowTitle = (r) => norm(r.querySelectorAll('[class*="cell__ContentWrapper"]')[1]?.textContent);
-  const headerTitles = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')]
-    .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
-
-  // Last item this flow opened, so the next press moves on even after an approved row drops out of the list
-  let lastQc = null;   // { title, index }
-
-  function pickNextRow(after) {
-    const rows = listRows();
-    if (!rows.length) return after || lastQc ? { done: true } : { error: 'Open your QC list first – no list found on screen' };
-    const titles = rows.map(rowTitle);
-    const ref = after || lastQc;
-    if (ref) {
-      const i = titles.indexOf(ref.title);
-      if (i >= 0) return rows[i + 1] ? { row: rows[i + 1], index: i + 1 } : { done: true };
-      // It's gone from the list (approved) – the next one has moved up into its place
-      return rows[ref.index] ? { row: rows[ref.index], index: ref.index } : { done: true };
-    }
-    const sel = rows.findIndex((r) => r.getAttribute('data-selected') === 'true');
-    if (sel >= 0) return rows[sel + 1] ? { row: rows[sel + 1], index: sel + 1 } : { done: true };
-    return { row: rows[0], index: 0 };
-  }
-
-  // Read the script (a Lexical editor) without touching it, and find its event blocks
-  function scriptEvents() {
-    const editors = [...document.querySelectorAll('[contenteditable]')]
-      .map((el) => { const w = el.wrappedJSObject || el; return w.__lexicalEditor; })
-      .filter(Boolean);
-    const found = [];
-    for (const ed of editors) {
-      let root;
-      try { root = ed.getEditorState().toJSON().root; } catch (e) { continue; }
-      const walk = (n) => {
-        if (!n) return;
-        if (n.type === 'event') found.push({ id: n.id, mixin: n.mixin, data: n.data });
-        (n.children || []).forEach(walk);
-      };
-      walk(root);
-    }
-    return { editors: editors.length, events: found };
-  }
-
-  // A QC script should hold exactly one clip block: the TX clip (no source). Anything else → stop.
-  function checkScript() {
-    const { editors, events } = scriptEvents();
-    const isClip = (e) => e.mixin === CONFIG.qcClipMixin && (!e.data || e.data.source === undefined);
-    if (editors && events.length === 1 && isClip(events[0])) return null;
-    console.warn('[nxt-caption] Script not in the expected QC state', { editors, events });
-    if (!editors) return 'Couldn\'t read the script';
-    if (!events.length) return 'This script has no clip in it';
-    if (events.length > 1) return `This script has ${events.length} clips in it – it should have one`;
-    if (events[0].mixin === 'media-event') return 'This script has a regular media clip, not the usual TX clip';
-    return 'This script\'s clip isn\'t the usual TX clip';
-  }
-
-  async function openRow(row, title) {
-    const before = headerTitles().filter((t) => t !== title);
-    row.scrollIntoView({ block: 'nearest' });
-    await frame();
-    click(row);
-    await settle();
-    const opened = () => headerTitles().includes(title) && !headerTitles().some((t) => before.includes(t));
-    if (!await waitFor(opened, 1500)) {
-      const again = listRows().find((r) => rowTitle(r) === title) || row;
-      mouse(again, ['dblclick']);
-      if (!await waitFor(opened, CONFIG.openTimeoutMs)) return false;
-    }
-    await settle();
-    return true;
-  }
-
-  async function qcNext(after) {
-    if (busy) return toast('Still finishing the last step – press Option+N again when it\'s done', true);
-    start = now();
-    busy = true;
-    let ready = false;
-    try {
-      const pick = pickNextRow(after);
-      if (pick.error) return toast(pick.error, true);
-      if (pick.done) { lastQc = null; return status.done('QC list finished – no more items', 4000); }
-      const title = rowTitle(pick.row);
-      lastQc = { title, index: pick.index };
-      status.busy('Opening ' + title.slice(0, 40));
-      log('QC next:', title);
-      if (!await openRow(pick.row, title)) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
-
-      // Script check – wait a moment for the editor to load its content
-      let problem = 'Couldn\'t read the script';
-      await waitFor(() => !(problem = checkScript()), 3000);
-      if (problem) return toast(`⚠ ${problem}.\nNothing was captioned – check "${title}" yourself.`, true, null, CONFIG.reportMs);
-
-      status.busy('Waiting for the clip');
-      if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
-        return toast('The clip editor didn\'t open – open the clip, then press Option+C', true);
-      }
-      ready = true;
-    } catch (err) {
-      console.error('[nxt-caption]', err);
-      toast('Something went wrong opening the next item – nothing was captioned', true);
-    } finally {
-      busy = false;
-      status.release();
-    }
-    if (ready) await createCaptions(CONFIG.refreshMedia);
-  }
-
-  // nxt Approve Hotkey (Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
-  document.addEventListener('nxt-qc-next', () => {
-    const t = document.documentElement.dataset.nxtQcApproved || '';
-    delete document.documentElement.dataset.nxtQcApproved;
-    const ref = t && lastQc && lastQc.title === t ? lastQc : (t ? { title: t, index: listRows().map(rowTitle).indexOf(t) } : null);
-    qcNext(ref && ref.index >= 0 ? ref : null);
-  });
-  document.documentElement.dataset.nxtCaption = 'ready';   // lets nxt Approve Hotkey know this script is installed
-
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
-    if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
-      e.preventDefault();
-      e.stopPropagation();
-      return qcNext();
-    }
     if (e.code === CONFIG.fixKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
         e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
       e.preventDefault();
