@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.0
+// @version      2.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @description  In the media editor, press Option+P (Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you)
@@ -31,13 +31,16 @@
     // Bulletin – first rule that matches wins. A rule matches if the media has ALL its `tags`,
     // or (when tags don't decide it) if the title matches ALL its `title` patterns.
     // `letter` on a rule fixes the region letter (network-wide promos: one version, no region, no second publish).
+    // `seconds` is how long that update must be – the script stops and asks if it's off by more than 1 frame.
     bulletins: [
-      { title: [/\b1650\b/], code: '1650A', letter: 'N' },          // 1650 promo – network-wide, one version
-      { title: [/\b1720\b/], code: '1720A' },
-      { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A' },   // 60-second 2100 updates (not running at the moment)
-      { title: [/\b2100\b/], code: '2100B' },                      // 50-second 2100 updates
-      { tags: ['WEATHER'], title: [/\bWEATHER\b/i], code: '2000A' },
+      { title: [/\b1650\b/], code: '1650A', letter: 'N', seconds: 30 },          // 1650 promo – network-wide, one version
+      { title: [/\b1720\b/], code: '1720A', seconds: 15 },
+      { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A', seconds: 60 },   // 60-second 2100 updates (not running at the moment)
+      { title: [/\b2100\b/], code: '2100B', seconds: 50 },                      // 50-second 2100 updates
+      { tags: ['WEATHER'], title: [/\bWEATHER\b/i], code: '2000A', seconds: 30 },
     ],
+    fps: 50,                 // everything is 50p
+    durationToleranceFrames: 1,
 
     timeoutMs: 4000,
     pageTimeoutMs: 15000,
@@ -47,7 +50,7 @@
     debug: false,
   };
 
-  // Flow (media editor): work out the name → ⋮ → Publish To → ARKHUB → wait for the publish page
+  // Flow (media editor): work out the name → check the duration (±1 frame) → ⋮ → Publish To → ARKHUB → wait for the publish page
   //       → put the name in the name field → STOP.
   // The script never presses Publish All – that's always a person's click.
   // LGC: once you've clicked Publish All, the next press on the same media asks: 1 = Gold Coast (G), 2 = Lismore (L) again.
@@ -174,7 +177,52 @@
       code = await pick('Which bulletin?', codes.map((c) => ({ label: c, value: c })));
       if (!code) return null;
     }
-    return { title, letter, name: CONFIG.prefix + letter + code + yymmdd() };
+    return { title, letter, code, name: CONFIG.prefix + letter + code + yymmdd() };
+  }
+
+  // ---- Duration check ----
+  // The duration box at the bottom-right of the player (HH:MM:SS.FF). On a dashboard there can be
+  // several players, so take the one that sits with this media's own toolbar.
+  function findDurationField() {
+    const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
+    const sel = 'input[class*="player__StyledDurationField"], [class*="player__Wrapper"] input[data-show-frames]';
+    for (let el = tb && tb.parentElement; el; el = el.parentElement) {
+      const f = [...el.querySelectorAll(sel)].find(visible);
+      if (f) return f;
+    }
+    return [...document.querySelectorAll(sel)].find(visible) || null;
+  }
+  const toFrames = (tc) => {
+    const m = /^(\d+):(\d{2}):(\d{2})[.:;](\d{2})$/.exec(norm(tc));
+    return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
+  };
+  const toTimecode = (f) => {
+    const p = (n) => String(n).padStart(2, '0');
+    const s = Math.floor(f / CONFIG.fps);
+    return `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}.${p(f % CONFIG.fps)}`;
+  };
+
+  // Returns true to carry on, false if you cancelled
+  async function checkDuration(code) {
+    const rule = CONFIG.bulletins.find((b) => b.code === code && b.seconds);
+    if (!rule) return true;
+    const want = rule.seconds * CONFIG.fps;
+    const field = findDurationField();
+    const have = field ? toFrames(field.value) : null;
+    log('Duration:', field && field.value, '→', have, 'frames, want', want);
+    let problem;
+    if (have == null) {
+      problem = `⚠ Couldn't read how long this ${code} update is.\nIt should be ${toTimecode(want)} – please check it yourself.`;
+    } else {
+      const off = have - want;
+      if (Math.abs(off) <= CONFIG.durationToleranceFrames) return true;
+      const n = Math.abs(off);
+      problem = `⚠ This ${code} update is the wrong length.\n` +
+        `It's ${toTimecode(have)} but should be ${toTimecode(want)} – ` +
+        `${n} frame${n === 1 ? '' : 's'} too ${off > 0 ? 'long' : 'short'}.`;
+    }
+    const go = await pick(problem, [{ label: 'Continue anyway', value: true }, { label: 'Cancel', value: false }]);
+    return !!go;
   }
 
   // ---- Synthetic events ----
@@ -285,6 +333,7 @@
     const target = await workOutName(title);
     if (!target) return;   // you pressed Esc – nothing to say
     if (target.error) return toast(target.error, true);
+    if (!await checkDuration(target.code)) return;
     status.busy('Opening publish page');
     log('Target:', target);
 
