@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Approve Hotkey
 // @namespace    nxt.tools
-// @version      2.0
+// @version      2.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
-// @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED
+// @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED. Option+Shift+N approves, then opens the next QC item and captions it (needs nxt Caption Hotkey)
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -17,6 +17,7 @@
   const CONFIG = {
     key: 'KeyA',
     alt: true, ctrl: false, shift: true, meta: false,   // Option+Shift+A (alt = Option on Mac) – shift guards against accidental presses
+    qcKey: 'KeyN',          // Option+Shift+N: approve, then nxt Caption Hotkey opens the next QC item and captions it
     usedInLabel: 'Used In',
     storyboardIcon: 'nxt-board',
     fromColumn: 'FOR QC APPROVAL',
@@ -366,8 +367,9 @@
     return true;
   }
 
+  // Returns true only once the card has landed in APPROVED
   async function approve() {
-    if (busy) return;
+    if (busy) return false;
     start = now();
     busy = true;
     status.busy('Approving');
@@ -413,8 +415,8 @@
         const inTo = matching(t, target.location);
         return inTo.length === 1 && cardTitle(inTo[0]) === cardName && !matching(f, target.location).length;
       }, 3000);
-      if (landed) status.done('Approved');
-      else toast('Drag didn\'t take – check the storyboard and drag it manually', true);
+      if (landed) { status.done('Approved'); return target.title || true; }
+      toast('Drag didn\'t take – check the storyboard and drag it manually', true);
     } catch (err) {
       console.error('[nxt-approve]', err);
       forget();
@@ -424,10 +426,30 @@
       busy = false;
       status.release();
     }
+    return false;
+  }
+
+  // Option+Shift+N: approve, then hand over to nxt Caption Hotkey for the next item.
+  // Stops after the approval if anything went wrong (the toast says what).
+  async function approveAndNext() {
+    if (document.documentElement.dataset.nxtCaption !== 'ready') {
+      return toast('nxt Caption Hotkey isn\'t installed or is out of date – nothing approved');
+    }
+    const title = await approve();
+    if (!title) return;
+    document.documentElement.dataset.nxtQcApproved = typeof title === 'string' ? title : '';
+    await sleep(600);   // let the approved ✓ show and the list catch up
+    document.dispatchEvent(new Event('nxt-qc-next'));
   }
 
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
+    if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
+        e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return approveAndNext();
+    }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.shiftKey !== CONFIG.shift || e.metaKey !== CONFIG.meta) return;
     if (isTyping(document.activeElement)) return;
