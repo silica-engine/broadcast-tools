@@ -4,7 +4,9 @@ Tampermonkey scripts for nxtedition.
 
 ## Install
 
-Install [Tampermonkey](https://www.tampermonkey.net/), then click a link and press **Install**:
+1. Add [Tampermonkey from the Chrome Web Store](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo).
+2. Go to `chrome://extensions`, click **Details** on Tampermonkey and turn on **Allow User Scripts**. (On older Chrome versions, turn on **Developer mode** at the top right instead.)
+3. Click a script below and press **Install**:
 
 - [nxt Approve Hotkey](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js)
 - [nxt Autologin](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Autologin.user.js)
