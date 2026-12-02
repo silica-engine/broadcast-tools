@@ -330,7 +330,9 @@
     "Wollsend": "Wallsend",
     "Rickson Wingrove": "Rixon Wingrove",
     "David Crisofulli": "David Crisafulli",
-    "Crisofulli": "Crisafulli"
+    "Crisofulli": "Crisafulli",
+    "Currie Currie": "Kurri Kurri",
+    "Curry Curry": "Kurri Kurri"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
