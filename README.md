@@ -14,8 +14,3 @@ Install [Tampermonkey](https://www.tampermonkey.net/), then click a link and pre
 - [nxt Storyboard Hotkey](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js)
 
 Scripts update automatically.
-
-## Maintaining
-
-- **Updating a script:** increase `@version`, or users won't get the change.
-- **Caption corrections:** add `"wrong": "right",` to [nxt/corrections.json](nxt/corrections.json). No version bump needed.
