@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Approve Hotkey
 // @namespace    nxt.tools
-// @version      2.1
+// @version      2.2
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Approve_Hotkey.user.js
 // @description  Press Option+Shift+A (Alt+Shift+A on Windows) to open the storyboard and drag the card with the asset's location tag from FOR QC APPROVAL to APPROVED. Option+Shift+N approves, then opens the next QC item and captions it (needs nxt Caption Hotkey)
@@ -45,8 +45,14 @@
   const now = () => performance.now();
   let start = 0;
   const log = (...a) => CONFIG.debug && console.log(`[nxt-approve +${Math.round(now() - start)}ms]`, ...a);
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Esc cancels a run: every wait/sleep/click checks this and throws CANCELLED, caught in approve()
+  const CANCELLED = new Error('Cancelled with Esc');
+  let cancelled = false, lastEsc = -1;
+  const checkCancel = () => { if (cancelled) throw CANCELLED; };
+  const rawFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const rawSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frame = () => rawFrame().then(checkCancel);
+  const sleep = (ms) => rawSleep(ms).then(checkCancel);
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const visible = (el) => el && el.isConnected && el.getClientRects().length > 0;
   const isTyping = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
@@ -54,6 +60,7 @@
   async function waitFor(fn, timeout = CONFIG.timeoutMs) {
     const end = now() + timeout;
     while (now() < end) {
+      checkCancel();
       const v = fn();
       if (v) return v;
       await frame();
@@ -175,6 +182,7 @@
     }, true));
 
   function mouse(el, types, button = 0) {
+    checkCancel();
     const r = el.getBoundingClientRect();
     const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     for (const type of types) {
@@ -233,11 +241,12 @@
       { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, dataTransfer: dt }));
 
     src.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: sx, clientY: sy, button: 0, pointerType: 'mouse' }));
+    checkCancel();   // last chance – once the drag starts it runs to the end so nothing is left half-dragged
     ev('dragstart', src, sx, sy);
-    await frame(); await frame();
+    await rawFrame(); await rawFrame();
     ev('drag', src, sx, sy);
     ev('dragenter', tgt, tx, ty);
-    for (let i = 0; i < 4; i++) { ev('dragover', tgt, tx, ty); ev('drag', src, tx, ty); await sleep(60); }
+    for (let i = 0; i < 4; i++) { ev('dragover', tgt, tx, ty); ev('drag', src, tx, ty); await rawSleep(60); }
     ev('drop', tgt, tx, ty);
     ev('dragend', src, tx, ty);
     return true;
@@ -372,6 +381,7 @@
     if (busy) return false;
     start = now();
     busy = true;
+    cancelled = false;
     status.busy('Approving');
     try {
       let target;
@@ -418,8 +428,9 @@
       if (landed) { status.done('Approved'); return target.title || true; }
       toast('Drag didn\'t take – check the storyboard and drag it manually', true);
     } catch (err) {
-      console.error('[nxt-approve]', err);
       forget();
+      if (err === CANCELLED) { status.done('Cancelled'); return false; }
+      console.error('[nxt-approve]', err);
       closeMenus();
       toast('Something went wrong – check the storyboard yourself');
     } finally {
@@ -435,12 +446,22 @@
     if (document.documentElement.dataset.nxtCaption !== 'ready') {
       return toast('nxt Caption Hotkey isn\'t installed or is out of date – nothing approved');
     }
+    const t0 = now();
     const title = await approve();
     if (!title) return;
+    if (lastEsc > t0) return status.done('Approved – stopped there (Esc)');
     document.documentElement.dataset.nxtQcApproved = typeof title === 'string' ? title : '';
-    await sleep(600);   // let the approved ✓ show and the list catch up
+    await rawSleep(600);   // let the approved ✓ show and the list catch up
+    if (lastEsc > t0) return status.done('Approved – stopped there (Esc)');
     document.dispatchEvent(new Event('nxt-qc-next'));
   }
+
+  // Esc while working → cancel. Remembered briefly too, so Option+Shift+N doesn't hand over after an Esc.
+  document.addEventListener('keydown', (e) => {
+    if (!e.isTrusted || e.key !== 'Escape') return;
+    lastEsc = now();
+    if (busy && !cancelled) { cancelled = true; log('Cancelled with Esc'); status.busy('Cancelling'); }
+  }, true);
 
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;

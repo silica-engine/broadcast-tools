@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.20
+// @version      2.21
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -67,10 +67,11 @@
     // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
     warnOtherUser: true,
     warnExisting: true,
-    // QC flow: Option+N opens the next item in the open list (e.g. the QC bookmark) and captions it.
+    // QC flow: Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
     // nxt Approve Hotkey's Option+Shift+N approves, then hands over to this.
     qcKey: 'KeyN',
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
+    qcMultiTag: /\bPLAYOFFS?\b/i,    // items with this tag hold several clips – only the first is captioned
     openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
@@ -85,10 +86,12 @@
   //   Option+C        → refreshMedia setting as above
   //   Shift+Option+C  → the other way round
   //   Option+F        → apply CORRECTIONS only
-  //   Option+N        → QC: open the next row in the list → check the script has its one clip block
+  //   Option+N        → QC: open the top row in the list → check the script has its one clip block
+  //                     (playoff-tagged items: several clips, the first is used)
   //                     → "View in full editor" on that clip → wait for the clip editor
   //                     → caption as Option+C (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
+  //   Esc at any point → stop straight away: no more clicks, waits or retries
 
   // Messages: toasts only when you need to act or something went wrong.
   // Progress and "done" use a small status pill (bottom-right): a pulsing dot while the script
@@ -97,8 +100,12 @@
   const now = () => performance.now();
   let start = 0;
   const log = (...a) => CONFIG.debug && console.log(`[nxt-caption +${Math.round(now() - start)}ms]`, ...a);
-  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Esc cancels a run: every wait/sleep/click checks this and throws CANCELLED, caught at the top of each run
+  const CANCELLED = new Error('Cancelled with Esc');
+  let cancelled = false;
+  const checkCancel = () => { if (cancelled) throw CANCELLED; };
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r())).then(checkCancel);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)).then(checkCancel);
   const settle = () => sleep(CONFIG.stepDelayMs);
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const visible = (el) => el && el.isConnected && el.getClientRects().length > 0;
@@ -107,6 +114,7 @@
   async function waitFor(fn, timeout = CONFIG.timeoutMs) {
     const end = now() + timeout;
     while (now() < end) {
+      checkCancel();
       const v = fn();
       if (v) return v;
       await frame();
@@ -154,6 +162,7 @@
 
   // ---- Synthetic mouse events ----
   function mouse(el, types, button = 0) {
+    checkCancel();
     const r = el.getBoundingClientRect();
     const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     for (const type of types) {
@@ -598,6 +607,7 @@
     if (busy) return;
     start = now();
     busy = true;
+    cancelled = false;
     try {
       if (!lines().length) return toast('Open the SUBTITLES tab first', true);
       status.busy('Correcting');
@@ -605,6 +615,7 @@
       focusPlayer();
       status.done(fixedLabel(res));
     } catch (err) {
+      if (err === CANCELLED) { status.done('Cancelled'); return; }
       console.error('[nxt-caption]', err);
       toast('Something went wrong – check the subtitles yourself', true);
     } finally {
@@ -658,6 +669,7 @@
     if (busy) return;
     start = now();
     busy = true;
+    cancelled = false;
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
@@ -705,6 +717,7 @@
       if (notes.length) toast(notes.join('\n'), true, null, CONFIG.reportMs);
       status.done(fixedLabel(res));
     } catch (err) {
+      if (err === CANCELLED) { status.done('Cancelled'); return; }
       console.error('[nxt-caption]', err);
       toast('Something went wrong – check the dialog and subtitles yourself', true);
     } finally {
@@ -723,26 +736,10 @@
   const headerTitles = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')]
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
-  // Last item this flow opened, so the next press moves on even after an approved row drops out of the list
-  let lastQc = null;   // { title, index }
-
-  function pickNextRow(after) {
+  // Always the top row: approved items drop out of the QC list, so the top one is the next to do
+  function pickTopRow() {
     const rows = listRows();
-    if (!rows.length) return after || lastQc ? { done: true } : { error: 'Open your QC list first – no list found on screen' };
-    const titles = rows.map(rowTitle);
-    const ref = after || lastQc;
-    if (ref) {
-      const i = titles.indexOf(ref.title);
-      if (i >= 0) return rows[i + 1] ? { row: rows[i + 1], index: i + 1 } : { done: true };
-      // It's gone from the list (approved) – the next one has moved up into its place
-      return rows[ref.index] ? { row: rows[ref.index], index: ref.index } : { done: true };
-    }
-    // First press: if the selected row is the item that's open, move past it – otherwise start at the top
-    const sel = rows.findIndex((r) => r.getAttribute('data-selected') === 'true');
-    if (sel >= 0 && headerTitles().includes(titles[sel])) {
-      return rows[sel + 1] ? { row: rows[sel + 1], index: sel + 1 } : { done: true };
-    }
-    return { row: rows[0], index: 0 };
+    return rows.length ? { row: rows[0] } : { done: true };
   }
 
   // Read the script (a Lexical editor) without touching it, and find its event blocks
@@ -765,21 +762,24 @@
   }
 
   // A QC script should hold exactly one clip block: the TX clip (no source). Anything else → stop.
-  function checkScript() {
+  // Playoff items (several clips): the first one must be the TX clip, and it's the one captioned.
+  function checkScript(multi) {
     const { editors, events } = scriptEvents();
     const isClip = (e) => e.mixin === CONFIG.qcClipMixin && (!e.data || e.data.source === undefined);
     if (editors && events.length === 1 && isClip(events[0])) return null;
+    if (multi && editors && events.length > 1 && isClip(events[0])) return null;
     console.warn('[nxt-caption] Script not in the expected QC state', { editors, events });
     if (!editors) return 'Couldn\'t read the script';
     if (!events.length) return 'This script has no clip in it';
-    if (events.length > 1) return `This script has ${events.length} clips in it – it should have one`;
+    if (events.length > 1 && !multi) return `This script has ${events.length} clips in it – it should have one`;
+    if (events.length > 1) return 'The first clip in this playoff script isn\'t the usual TX clip';
     if (events[0].mixin === 'media-event') return 'This script has a regular media clip, not the usual TX clip';
     return 'This script\'s clip isn\'t the usual TX clip';
   }
 
   // The clip block's "View in full editor" button (top right of the clip; shows on hover).
-  // Only inside the script editor, and only if there's exactly one.
-  function findFullEditorButton() {
+  // Only inside the script editor. Exactly one, or with `first` (playoffs) the topmost one.
+  function findFullEditorButton(first) {
     const roots = [...document.querySelectorAll('[contenteditable]')]
       .filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
     const hits = new Set();
@@ -788,11 +788,14 @@
         .forEach((b) => hits.add(b.closest('button, [role="button"]') || b));
     }
     const list = [...hits].filter((b) => b.isConnected);
+    if (first && list.length > 1) {
+      return list.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
+    }
     return list.length === 1 ? list[0] : null;
   }
 
-  async function openClip() {
-    let btn = findFullEditorButton();
+  async function openClip(first) {
+    let btn = findFullEditorButton(first);
     if (!btn) {
       // It may only render on hover – hover the clip's video area and look again
       const roots = [...document.querySelectorAll('[contenteditable]')].filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
@@ -800,7 +803,7 @@
         const v = [...r.querySelectorAll('video, img, [class*="player__"]')].find(visible);
         if (v) mouse(v, ['pointerover', 'mouseover', 'pointerenter', 'mouseenter', 'pointermove', 'mousemove']);
       }
-      btn = await waitFor(findFullEditorButton, 2000);
+      btn = await waitFor(() => findFullEditorButton(first), 2000);
     }
     if (!btn) return false;
     await settle();
@@ -824,28 +827,39 @@
     return true;
   }
 
-  async function qcNext(after) {
+  // approved: title nxt Approve Hotkey just approved – wait for it to leave the list before opening the top row
+  async function qcNext(approved) {
     if (busy) return toast('Still finishing the last step – press Option+N again when it\'s done', true);
     start = now();
     busy = true;
+    cancelled = false;
     let ready = false;
     try {
-      const pick = pickNextRow(after);
-      if (pick.error) return toast(pick.error, true);
-      if (pick.done) { lastQc = null; return status.done('QC list finished – no more items', 4000); }
+      if (approved && listRows().length) {
+        status.busy('Waiting for the list to update');
+        if (!await waitFor(() => (listRows()[0] ? rowTitle(listRows()[0]) : '') !== approved, 8000)) {
+          return toast(`"${approved}" is still at the top of the list – press Option+N once it's gone`, true);
+        }
+      }
+      const pick = pickTopRow();
+      if (pick.done) {
+        if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
+        return status.done('QC list finished – no more items', 4000);
+      }
       const title = rowTitle(pick.row);
-      lastQc = { title, index: pick.index };
+      const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
+      const multi = CONFIG.qcMultiTag.test(norm(cells[cells.length - 1]?.textContent));
       status.busy('Opening ' + title.slice(0, 40));
       log('QC next:', title);
       if (!await openRow(pick.row, title)) return toast(`"${title}" didn't open – open it yourself, then press Option+C`, true);
 
       // Script check – wait a moment for the editor to load its content
       let problem = 'Couldn\'t read the script';
-      await waitFor(() => !(problem = checkScript()), 3000);
+      await waitFor(() => !(problem = checkScript(multi)), 3000);
       if (problem) return toast(`⚠ ${problem}.\nNothing was captioned – check "${title}" yourself.`, true, null, CONFIG.reportMs);
 
       status.busy('Opening the clip');
-      if (!await openClip()) {
+      if (!await openClip(multi)) {
         return toast('Couldn\'t find "View in full editor" on the clip – open it yourself, then press Option+C', true);
       }
       if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
@@ -853,6 +867,7 @@
       }
       ready = true;
     } catch (err) {
+      if (err === CANCELLED) { status.done('Cancelled'); return; }
       console.error('[nxt-caption]', err);
       toast('Something went wrong opening the next item – nothing was captioned', true);
     } finally {
@@ -866,10 +881,18 @@
   document.addEventListener('nxt-qc-next', () => {
     const t = document.documentElement.dataset.nxtQcApproved || '';
     delete document.documentElement.dataset.nxtQcApproved;
-    const ref = t && lastQc && lastQc.title === t ? lastQc : (t ? { title: t, index: listRows().map(rowTitle).indexOf(t) } : null);
-    qcNext(ref && ref.index >= 0 ? ref : null);
+    qcNext(t || null);
   });
   document.documentElement.dataset.nxtCaption = 'ready';   // lets nxt Approve Hotkey know this script is installed
+
+  // Esc while the script is working → cancel (nxt still gets the Esc too, e.g. to close its dialog)
+  document.addEventListener('keydown', (e) => {
+    if (e.isTrusted && e.key === 'Escape' && busy && !cancelled) {
+      cancelled = true;
+      log('Cancelled with Esc');
+      status.busy('Cancelling');
+    }
+  }, true);
 
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
