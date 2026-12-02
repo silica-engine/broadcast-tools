@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Publish Hotkey
 // @namespace    nxt.tools
-// @version      2.7
+// @version      2.8
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Publish_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+P (Ctrl+Alt+P on Windows) to open ARKHUB publishing and fill in the UNWINB publish name (Publish All is always left to you). Also used by nxt Approve Hotkey's Ctrl+Option+Shift+N for updates: it fills in each publish and carries on once you click Publish All
@@ -201,8 +201,9 @@
     return ctl ? last(ctl) : last(document);
   }
   const toFrames = (tc) => {
-    const m = /^(\d+):(\d{2}):(\d{2})[.:;](\d{2})$/.exec(norm(tc));
-    return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
+    // HH:MM:SS.FF, or shortened (MM:SS.FF / SS.FF, e.g. "29.49" = 29 s 49 frames)
+    const m = /^(?:(?:(\d+):)?(\d{1,2}):)?(\d{1,2})[.:;](\d{2})$/.exec(norm(tc));
+    return m ? ((+(m[1] || 0) * 60 + +(m[2] || 0)) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
   };
   const toTimecode = (f) => {
     const p = (n) => String(n).padStart(2, '0');

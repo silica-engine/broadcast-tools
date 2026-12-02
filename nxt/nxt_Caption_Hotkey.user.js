@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.35
+// @version      2.36
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -83,6 +83,7 @@
       { title: [/\bWEATHER\b/i], seconds: 30 },
     ],
     fps: 50,
+    durationToleranceFrames: 1,   // nxt often lands a frame off (30 s shows as 29.49) – that's fine
     openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
@@ -893,8 +894,9 @@
     return [...(ctl || document).querySelectorAll(sel)].filter(visible).pop() || null;
   }
   const toFrames = (tc) => {
-    const m = /^(\d+):(\d{2}):(\d{2})[.:;](\d{2})$/.exec(norm(tc));
-    return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
+    // HH:MM:SS.FF, or shortened (MM:SS.FF / SS.FF, e.g. "29.49" = 29 s 49 frames)
+    const m = /^(?:(?:(\d+):)?(\d{1,2}):)?(\d{1,2})[.:;](\d{2})$/.exec(norm(tc));
+    return m ? ((+(m[1] || 0) * 60 + +(m[2] || 0)) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
   };
   const toTimecode = (f) => {
     const p = (n) => String(n).padStart(2, '0');
@@ -911,7 +913,8 @@
     const field = await waitFor(findDurationField);
     const have = field && toFrames(field.value);
     if (have == null) return `Couldn't read the length – set it to ${tc} yourself`;
-    if (have === want) return null;
+    const close = (f) => f != null && Math.abs(f - want) <= CONFIG.durationToleranceFrames;
+    if (close(have)) return null;
     if (have < want) return `This update is only ${toTimecode(have)} – shorter than ${tc}, so it wasn't cut`;
     log('Cutting', field.value, '→', tc);
     // As done by hand: click into the box, type the seconds (e.g. "15"), press Enter
@@ -924,7 +927,7 @@
     box.dispatchEvent(new Event('input', { bubbles: true }));
     enter(box, 'keydown'); enter(box, 'keypress'); enter(box, 'keyup');
     await settle();
-    const ok = await waitFor(() => { const f = findDurationField(); return f && toFrames(f.value) === want; }, 3000);
+    const ok = await waitFor(() => { const f = findDurationField(); return f && close(toFrames(f.value)); }, 3000);
     return ok ? null : `Couldn't cut it to ${tc} – set the length yourself`;
   }
 
