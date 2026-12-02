@@ -1,12 +1,15 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.14
+// @version      2.15
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes
 // @match        *://nxt.winnetwork.local/*
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // ==/UserScript==
 
@@ -16,306 +19,16 @@
   // ---- Corrections ----
   // Wrong → right. Whole words only, any case. Phrases work too and can span a line break.
   // Tip: when you fix a word by hand in a subtitle, the script offers a ready-to-paste line for this list.
-  const CORRECTIONS = {
-    'Balesdorf': 'Beyersdorf',
-    'Beyesdorff': 'Beyersdorf',
-    'Woi Woi': 'Woy Woy',
-    'Woiwoi': 'Woy Woy',
-    'the entrance': 'The Entrance',
-    'Musselbrook': 'Muswellbrook',
-    'Walcott': 'Walcha',
-    'Wee War': 'Wee Waa',
-    'Willembaugh': 'Murwillumbah',
-    'Lehani Zorik': 'Leihani Zoric',
-    'Womberul': 'Wamberal',
-    'Womberal': 'Wamberal',
-    'Elmira': 'Ulmarra',
-    'Kashiwa Resort': 'Kashiwa Reysol',
-    'Belamble': 'Bilambil',
-    'Beersdorf': 'Beyersdorf',
-    'Baezdorff': 'Beyersdorf',
-    'Almara': 'Ulmarra',
-    'Lahani Zorik': 'Leihani Zoric',
-    'Lauren Kemp': 'Lauren Kempe',
-    'Liesl Tesh': 'Liesl Tesch',
-    'Jason Sanger': 'Jason Sangha',
-    'Reisoul': 'Reysol',
-    "Tweethead's": 'Tweed Heads',
-    'Tweethead’s': 'Tweed Heads',   // curly-apostrophe version
-    'Racer Lille': 'Rayssa Leal',
-    'Tweet heads': 'Tweed Heads',
-    'P &G Chiefs': 'PNG Chiefs',
-    'P&G Chiefs': 'PNG Chiefs',    // other ways the & may be spaced
-    'P & G Chiefs': 'PNG Chiefs',
-    'Etalong': 'Ettalong',
-    'Izzy Neal': 'Izzy Neale',
-    "Wool's End": 'Wallsend',
-    'Wool’s End': 'Wallsend',   // curly-apostrophe version
-    'Merriwaar': 'Merriwa',
-    'Merriwar': 'Merriwa',
-    'Warhope': 'Wauchope',
-    'Foster -Toncurry': 'Forster-Tuncurry',
-    'Foster-Toncurry': 'Forster-Tuncurry',     // other ways the hyphen may be spaced
-    'Foster - Toncurry': 'Forster-Tuncurry',
-    'Kurindi': 'Quirindi',
-    'Wolka': 'Walcha',
-    'more Woollombahs': "Murwillumbah's",
-    'more Woollombah': 'Murwillumbah',
-    'Maury': 'Moree',
-    'Peter Mailer': 'Peter Mailler',
-    'Liz Morse': "Lismore's",
-    'sector and overhaul': 'set for an overhaul',
-    'McLean': 'Maclean',
-    'Safin': 'Saffin',
-    'Ballingarry': 'Ballangarry',
-    'Susan Genvey': 'Susan Jenvey',
-    'for Sport Dash': 'for Sport, Tash',
-    'for Sport, Dash': 'for Sport, Tash',
-    'Curry Curry': 'Kurri Kurri',
-    'Wombrol': 'Wamberal',      // Wombrol's → Wamberal's too
-    'Tenworth': 'Tamworth',
-    'Kalen': 'Kalyn',
-    "McDougal's Hill": 'McDougalls Hill',
-    'McDougal’s Hill': 'McDougalls Hill',   // curly-apostrophe version
-    'King Cumber': 'Kincumber',
-    'brake indenter': 'break and enter',
-    'eastern nor easterly': "east to nor'easterly",
-    'eastern or easterly': "east to nor'easterly",
-    'Sam Borton': 'Sam Boughton',
-    'Gaira': 'Guyra',
-    'Armadale': 'Armidale',
-    'Orialda': 'Warialda',
-    'Bayesdorff': 'Beyersdorf',
-    'Bayesdorf': 'Beyersdorf',
-    'Baezdorf': 'Beyersdorf',
-    'Beyesdorf': 'Beyersdorf',   // extra spellings
-    'Beersdorff': 'Beyersdorf',
-    'Balesdorff': 'Beyersdorf',
-    'Bayersdorf': 'Beyersdorf',
-    'Bayersdorff': 'Beyersdorf',
-    'Beyersdorff': 'Beyersdorf',
-    'Byersdorf': 'Beyersdorf',
-    'Byersdorff': 'Beyersdorf',
-    'Biersdorf': 'Beyersdorf',
-    'Biersdorff': 'Beyersdorf',
-    'Bairsdorf': 'Beyersdorf',
-    'Bairsdorff': 'Beyersdorf',
-    'Baesdorf': 'Beyersdorf',
-    'Baesdorff': 'Beyersdorf',
-    'Baysdorf': 'Beyersdorf',
-    'Baysdorff': 'Beyersdorf',
-    'Beyesdorph': 'Beyersdorf',
-    'Bayesdorph': 'Beyersdorf',
-    'Beersdorph': 'Beyersdorf',
-    'Copse Harbour': 'Coffs Harbour',
-    'Tari': 'Taree',
-    'Head and Greet a': 'Heddon Greta',
-    'Head & Greet a': 'Heddon Greta',
-    'Head and Greeters': 'Heddon Greta',
-    'Head & Greeters': 'Heddon Greta',
-    'Head and Greta': 'Heddon Greta',
-    'Head & Greta': 'Heddon Greta',
-    'Headon Greta': 'Heddon Greta',
-    'Hedden Greta': 'Heddon Greta',
-    'Heddon Gretta': 'Heddon Greta',
-    "night's home turf": 'Knights home turf',
-    'night’s home turf': 'Knights home turf',   // curly-apostrophe version
-    "Knight's home turf": 'Knights home turf',
-    'Knight’s home turf': 'Knights home turf',
-    'Lizero': 'Lisarow',
-    'Lisero': 'Lisarow',
-    'Lizarow': 'Lisarow',
-    'Lizerow': 'Lisarow',
-    'Tumbyumby': 'Tumbi Umbi',
-    'Tumby Umby': 'Tumbi Umbi',
-    'Tumbi Umby': 'Tumbi Umbi',
-    'Tumby Umbi': 'Tumbi Umbi',
-    'Tumbiumbi': 'Tumbi Umbi',
-    'Tumbyumbi': 'Tumbi Umbi',
-    'Bulladila': 'Bulahdelah',
-    'Bula Dila': 'Bulahdelah',
-    'Bulla Dila': 'Bulahdelah',
-    'Buladila': 'Bulahdelah',
-    'Bulladela': 'Bulahdelah',
-    'Buladela': 'Bulahdelah',
-    'Bulladelah': 'Bulahdelah',
-    'Bulahdela': 'Bulahdelah',
-    'Bula Della': 'Bulahdelah',
-    'Bulladilla': 'Bulahdelah',
-    'an Embaka': 'a Nambucca',
-    'an Embucca': 'a Nambucca',
-    'Nambaka': 'Nambucca',
-    'Nambuka': 'Nambucca',
-    'Wyndale': 'Windale',
-    'Corindai': 'Quirindi',   // not Corindi – that's a real place
-    'McDonnell Jones': 'McDonald Jones',
-    'McDonell Jones': 'McDonald Jones',
-    'McDonnel Jones': 'McDonald Jones',
-    'MacDonnell Jones': 'McDonald Jones',
-    'MacDonald Jones': 'McDonald Jones',
-    'Mac Donald Jones': 'McDonald Jones',
-    "McDonald's Jones": 'McDonald Jones',
-    'McDonald’s Jones': 'McDonald Jones',   // curly-apostrophe version
-    'McDonalds Jones': 'McDonald Jones',
-    'McConnell Jones': 'McDonald Jones',
-    'Meriwether': 'Merewether',
-    'Merriwether': 'Merewether',
-    'Meriwhether': 'Merewether',
-    'Merriweather': 'Merewether',
-    'Walzan': 'Wallsend',
-    'Wolzand': 'Wallsend',
-    'Wolzan': 'Wallsend',
-    'Walzand': 'Wallsend',
-    'Wallzend': 'Wallsend',
-    'Bektiv': 'Bective',
-    'Bectiv': 'Bective',
-    'Bektive': 'Bective',
-    'Sleepies': "Sleapy's",
-    'Sleepys': "Sleapy's",
-    "Sleepy's": "Sleapy's",
-    'Sleepy’s': "Sleapy's",   // curly-apostrophe version
-    'Sleapys': "Sleapy's",
-    'Barbe Beach': 'Bar Beach',
-    'Barbeach': 'Bar Beach',
-    'Barb Beach': 'Bar Beach',
-    'Barbie Beach': 'Bar Beach',
-    'Gloucester and Foster': 'Gloucester and Forster',
-    'Foster and Gloucester': 'Forster and Gloucester',
-    'Tash. Tash.': 'Tash.',   // doubled name – keeps one
-    'Tash? Tash?': 'Tash',
-    'Tash, Tash': 'Tash',
-    'concerns amounting': 'concerns are mounting',
-    'Southwest Rocks': 'South West Rocks',
-    'South-West Rocks': 'South West Rocks',
-    'Korindai': 'Quirindi',
-    'Kurindai': 'Quirindi',
-    'Vasil Kobe': 'Vissel Kobe',
-    'Vassel Kobe': 'Vissel Kobe',
-    'Vessel Kobe': 'Vissel Kobe',
-    'Vissal Kobe': 'Vissel Kobe',
-    'Tugra': 'Tuggerah',
-    'Tuggra': 'Tuggerah',
-    'Tuggera': 'Tuggerah',
-    'Tugera': 'Tuggerah',
-    'Tugerah': 'Tuggerah',
-    'Tuggarah': 'Tuggerah',
-    'Maclay Valley': 'Macleay Valley',
-    'McLay Valley': 'Macleay Valley',
-    'Macklay Valley': 'Macleay Valley',
-    'McLeay Valley': 'Macleay Valley',
-    'Maclay River': 'Macleay River',
-    'McLeay River': 'Macleay River',
-    "Ty's Hill": 'Tighes Hill',
-    'Ty’s Hill': 'Tighes Hill',   // curly-apostrophe version
-    'Tys Hill': 'Tighes Hill',
-    'Tyes Hill': 'Tighes Hill',
-    "Tighe's Hill": 'Tighes Hill',
-    'Tighe’s Hill': 'Tighes Hill',
-    'Urala': 'Uralla',
-    'Urrala': 'Uralla',
-    'Ulstonville': 'Alstonville',
-    'Allstonville': 'Alstonville',
-    'Olstonville': 'Alstonville',
-    'Wangee Wangee': 'Wangi Wangi',
-    'Wangie Wangie': 'Wangi Wangi',
-    'Wangy Wangy': 'Wangi Wangi',
-    'Wongee Wongee': 'Wangi Wangi',
-    'Danoon': 'Dunoon',      // Danoon Road → Dunoon Road
-    'Timbamburai': 'Timbumburi',
-    'Timbumburai': 'Timbumburi',
-    'Timbamburi': 'Timbumburi',
-    'Evanshead': 'Evans Head',
-    "Evan's Head": 'Evans Head',
-    'Evan’s Head': 'Evans Head',   // curly-apostrophe version
-    "Tweedhead's": 'Tweed Heads',
-    'Tweedhead’s': 'Tweed Heads',   // curly-apostrophe version
-    'Tweedheads': 'Tweed Heads',
-    'Tweedhead': 'Tweed Heads',
-    "Tweed Head's": 'Tweed Heads',
-    'Tweed Head’s': 'Tweed Heads',
-    'nought seas': 'knot seas',
-    'naught seas': 'knot seas',
-    'Norahead': 'Norah Head',
-    'Nora Head': 'Norah Head',
-    'Norra Head': 'Norah Head',
-    'Narrabriers': "Narrabri's",
-    "Narrabrier's": "Narrabri's",
-    'Narrabrier’s': "Narrabri's",
-    'Narrabrier': 'Narrabri',
-    "crew's Ryan": 'Cruz Ryan',
-    'crew’s Ryan': 'Cruz Ryan',   // curly-apostrophe version
-    'crews Ryan': 'Cruz Ryan',
-    'Bajostorff': 'Beyersdorf',
-    'Bajostorf': 'Beyersdorf',
-    'Bajosdorff': 'Beyersdorf',
-    'Bajosdorf': 'Beyersdorf',
-    'Bagasdorff': 'Beyersdorf',
-    'Bagasdorf': 'Beyersdorf',
-    'Bagersdorff': 'Beyersdorf',
-    'Bagersdorf': 'Beyersdorf',
-    'Bajersdorff': 'Beyersdorf',
-    'Bajersdorf': 'Beyersdorf',
-    'Morgan Siblik': 'Morgan Cibilic',
-    'Morgan Sibilic': 'Morgan Cibilic',
-    'Morgan Sibilik': 'Morgan Cibilic',
-    'Morgan Ciblik': 'Morgan Cibilic',
-    'Morgan Cibilik': 'Morgan Cibilic',
-    'Lauriton': 'Laurieton',
-    'Lauraton': 'Laurieton',
-    'Lorieton': 'Laurieton',
-    'Lauretton': 'Laurieton',
-    'Yamina': 'Umina',
-    'Eumina': 'Umina',
-    'Youmina': 'Umina',
-    'Summersby': 'Somersby',
-    'Carriong': 'Kariong',
-    'Carryong': 'Kariong',
-    'Gula Deela': 'Bulahdelah',
-    'Gula Dela': 'Bulahdelah',
-    'Bula Deela': 'Bulahdelah',
-    'Bulla Deela': 'Bulahdelah',
-    'Cassadaly': 'Cassar-Daley',
-    'Cassadaley': 'Cassar-Daley',
-    'Cassa Daly': 'Cassar-Daley',
-    'Cassar Daly': 'Cassar-Daley',
-    'Cassar-Daly': 'Cassar-Daley',
-    'Cassar Daley': 'Cassar-Daley',
-    'a Voka': 'Avoca',
-    'Avoka': 'Avoca',
-    'Kiva Bray': 'Caoimhe Bray',
-    'Keeva Bray': 'Caoimhe Bray',
-    'Chad Reid': 'Chad Reed',
-    'Mawoomba': 'Murwillumbah',
-    'Mawoombah': 'Murwillumbah',
-    'Leesmoor': 'Lismore',
-    'Leesmore': 'Lismore',
-    'Lees Moor': 'Lismore',
-    'Lismoor': 'Lismore',
-    'Gusford': 'Gosford',
-    'Tash? …': 'Tash',
-    'Tash?…': 'Tash',
-    'Tash? ...': 'Tash',
-    'Tash?...': 'Tash',
-    'Armandale': 'Armidale',
-    'Armindale': 'Armidale',
-    'Visele Kobe': 'Vissel Kobe',
-    'Vissele Kobe': 'Vissel Kobe',
-    'Visel Kobe': 'Vissel Kobe',
-    'Walsand': 'Wallsend',
-    'Walls End': 'Wallsend',
-    'Wolse End': 'Wallsend',
-    "Wall's End": 'Wallsend',
-    'Wall’s End': 'Wallsend',   // curly-apostrophe version
-    'Wolsend': 'Wallsend',
-    'Walsend': 'Wallsend',
-    'Nambucca Head': 'Nambucca Heads',   // won't touch "Nambucca Heads"
-    'War Hope': 'Wauchope',
-    'Adam Morrie': 'Adam Murray',
-    'Adam Morey': 'Adam Murray',
-    'Adam Murry': 'Adam Murray',
-    'Adam Murrie': 'Adam Murray',
-    'Adam Moray': 'Adam Murray',
-  };
+  // ---- Corrections ----
+  // The list lives in corrections.json in the GitHub repo, so it can be edited without a script update.
+  // Loaded fresh on every page load, saved for offline use, and used from the saved copy if GitHub can't be reached.
+  //   "corrections": { "wrong": "right" }   whole words only, any case; phrases can span a line break
+  //   "patterns": [{ "match": "regex", "flags": "i", "replace": "right" }]   for anything fancier
+  // Tip: when you fix a word by hand in a subtitle, the script offers a ready-to-paste line for the file.
+  const CORRECTIONS_URL = 'https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/corrections.json';
+  const CORRECTIONS_CACHE = 'corrections.json';
+  let CORRECTIONS = {};
+  let PATTERNS = [];
 
   // ---- Settings ----
   const CONFIG = {
@@ -347,7 +60,7 @@
     stepDelayMs: 400,  // pause before and after each click so nxt can catch up – raise if it still trips
     fixKey: 'KeyF',        // Option+F: run the corrections again on the subtitles that are open
     subtitlesWaitMs: 15000,  // after Create Subtitles, how long to wait for the lines to appear
-    suggestFixes: true,    // offer a CORRECTIONS line when you fix a word by hand
+    suggestFixes: true,    // offer a corrections.json line when you fix a word by hand
     highlightFixes: true,  // outline auto-corrected lines in amber until you click into them
     reportMs: 8000,        // how long a warning with several lines stays up
     autoPlay: true,        // press Play once captions are created (Option+F doesn't)
@@ -663,10 +376,54 @@
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // Whole-word, case-insensitive; spaces in a phrase match any whitespace (incl. a line break)
-  const RULES = Object.entries(CORRECTIONS).map(([wrong, right]) => ({
-    wrong, right,
-    re: new RegExp(`(?<![\\p{L}\\p{N}])${norm(wrong).split(' ').map(escapeRe).join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu'),
-  }));
+  let RULES = [];
+  function buildRules(data) {
+    const rules = [];
+    CORRECTIONS = (data && typeof data.corrections === 'object' && data.corrections) || {};
+    for (const [wrong, right] of Object.entries(CORRECTIONS)) {
+      if (typeof right !== 'string' || !norm(wrong)) continue;
+      rules.push({
+        wrong, right,
+        re: new RegExp(`(?<![\\p{L}\\p{N}])${norm(wrong).split(' ').map(escapeRe).join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu'),
+      });
+    }
+    PATTERNS = Array.isArray(data && data.patterns) ? data.patterns : [];
+    for (const p of PATTERNS) {
+      try {
+        const flags = [...new Set(((p.flags || 'i') + 'gu').split(''))].join('');
+        rules.push({ wrong: p.match, right: p.replace, re: new RegExp(p.match, flags), pattern: true });
+      } catch (e) { log('Bad pattern in corrections.json:', p && p.match, e.message); }
+    }
+    RULES = rules;
+    return rules.length;
+  }
+
+  // Use the saved copy straight away, then fetch the latest (cache-busted, as GitHub caches raw files for ~5 min)
+  function loadCorrections() {
+    let cached = null;
+    try { cached = JSON.parse(GM_getValue(CORRECTIONS_CACHE, 'null')); } catch (e) { /* ignore */ }
+    if (cached) buildRules(cached);
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url: CORRECTIONS_URL + '?t=' + Date.now(),
+      timeout: 15000,
+      onload: (r) => {
+        try {
+          if (r.status !== 200) throw new Error('HTTP ' + r.status);
+          const data = JSON.parse(r.responseText);
+          const n = buildRules(data);
+          GM_setValue(CORRECTIONS_CACHE, JSON.stringify(data));
+          log('Loaded', n, 'corrections from GitHub');
+        } catch (e) { failed(e.message); }
+      },
+      onerror: () => failed('network error'),
+      ontimeout: () => failed('timed out'),
+    });
+    function failed(why) {
+      log('Couldn\'t load corrections.json (' + why + ')' + (cached ? ', using saved copy' : ''));
+      if (!cached) toast('Couldn\'t load the corrections list – captions won\'t be auto-corrected', true);
+    }
+  }
 
   // Keep the original line breaks when a phrase spans lines and the word count matches
   function replaceKeepingBreaks(match, right) {
@@ -704,7 +461,7 @@
         const key = `${norm(m)} → ${r.right}`;
         counts.set(key, (counts.get(key) || 0) + 1);
         changes.push(key);
-        return replaceKeepingBreaks(m, r.right);
+        return r.pattern ? m.replace(new RegExp(r.re.source, r.re.flags.replace('g', '')), r.right) : replaceKeepingBreaks(m, r.right);
       });
     }
     if (text !== ta.value) {
@@ -779,7 +536,7 @@
   }
 
   // ---- Suggesting new corrections ----
-  // When you change a few words in a subtitle by hand, offer the CORRECTIONS line for it.
+  // When you change a few words in a subtitle by hand, offer the corrections.json line for it.
   // (Only edits you make – the script's own focus/blur are untrusted and ignored.)
   const baseline = new WeakMap();
   const words = (s) => norm(s).split(' ').filter(Boolean);
@@ -811,9 +568,9 @@
     if (!d) return;
     const known = Object.keys(CORRECTIONS).some((k) => k.toLowerCase() === d.wrong.toLowerCase());
     if (known) return;
-    const line = `    '${d.wrong.replace(/'/g, "\\'")}': '${d.right.replace(/'/g, "\\'")}',`;
-    console.log('[nxt-caption] Suggested correction – add to CORRECTIONS:\n' + line);
-    toast(`Add to CORRECTIONS?  ${d.wrong} → ${d.right}\nClick to copy the line`, false, () => {
+    const line = `    ${JSON.stringify(d.wrong)}: ${JSON.stringify(d.right)},`;
+    console.log('[nxt-caption] Suggested correction – add to corrections.json:\n' + line);
+    toast(`Add to corrections.json?  ${d.wrong} → ${d.right}\nClick to copy the line`, false, () => {
       navigator.clipboard.writeText(line).then(() => status.done('Copied'),
         () => toast('Couldn\'t copy – the line is in the console', true));
     }, 8000);
@@ -940,4 +697,6 @@
     document.body.appendChild(d);
     setTimeout(() => d.remove(), ms || (warn ? 5000 : 1800));
   }
+
+  loadCorrections();
 })();

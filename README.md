@@ -33,6 +33,27 @@ If clicking a link only shows the code or downloads a file:
 
 **Autologin:** your username and password are saved only in your own browser, never in the script. To change them, click the Tampermonkey icon > **nxt Autologin** > **Set login details**.
 
+## Caption corrections list
+
+nxt Caption Hotkey fixes common transcription mistakes (place names, people's names) using the list in [`nxt/corrections.json`](nxt/corrections.json). The list is separate from the script, so changes reach everyone within a few minutes, on their next page load, with no script update needed.
+
+**To add a correction:**
+
+1. Open [`nxt/corrections.json`](nxt/corrections.json) and click the pencil icon (**Edit this file**).
+2. Add a line inside `"corrections"`, in the form `"wrong": "right",` for example:
+   ```
+   "Musselbrook": "Muswellbrook",
+   ```
+   Matches are whole words and ignore capitals. Phrases work too.
+3. Use straight double quotes, and put a comma after every line except the last one in the list. To put a `"` inside a word, write `\"`.
+4. Click **Commit changes**.
+
+If the file has a mistake (e.g. a missing comma), GitHub shows a red warning, and users keep the last working list, so nothing breaks. Fix the file and commit again.
+
+When you fix a word by hand in a subtitle, the script offers a ready-to-paste line for this file.
+
+**Advanced:** `"patterns"` takes regular expressions, e.g. `{ "match": "\\bSt\\.? Ives\\b", "flags": "i", "replace": "Saint Ives" }`.
+
 ## Updates
 
 Tampermonkey checks for updates once a day. To get one straight away: Tampermonkey icon > **Dashboard** > **Installed userscripts** > **Check for userscript updates**.
