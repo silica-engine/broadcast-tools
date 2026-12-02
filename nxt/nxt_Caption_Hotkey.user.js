@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.28
+// @version      2.29
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Option+C (Alt+C on Windows) to generate subtitles (add Shift to refresh the media first), then fix known transcription mistakes. Option+N opens the next item in the QC list and captions it
@@ -73,6 +73,16 @@
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
     qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
     scriptIcon: 'lu-text',           // the list's icon for a TX Script row; any other row is media, captioned directly
+    // Updates (media rows): cut to the bulletin's length first by typing it over the duration box.
+    // Same lengths as nxt Publish Hotkey – keep the two in step. First title match wins.
+    updateLengths: [
+      { title: [/\b1650\b/], seconds: 30 },
+      { title: [/\b1720\b/], seconds: 15 },
+      { title: [/\b2100\b/, /\b60\s*SECS?\b/i], seconds: 60 },
+      { title: [/\b2100\b/], seconds: 50 },
+      { title: [/\bWEATHER\b/i], seconds: 30 },
+    ],
+    fps: 50,
     openTimeoutMs: 15000,            // how long to wait for the script, then its clip editor, to open
     debug: false,
   };
@@ -89,7 +99,7 @@
   //   Option+F        → apply CORRECTIONS only
   //   Option+N        → QC: open the top row in the list → check the script has its one clip block
   //                     (playoff-tagged items: several clips, the first is used;
-  //                      UPDATES-tagged media rows: no script, captioned straight away)
+  //                      media rows (updates): no script – cut to the bulletin's length, then captioned)
   //                     → "View in full editor" on that clip → wait for the clip editor
   //                     → caption as Shift+Option+C, i.e. with the media refresh (safeguards included)
   //   Option+C again while it waits for re-transcription → skip the wait, press CC now
@@ -840,6 +850,48 @@
 
   // Click + double-click straight away (double-click is what opens it). The row is looked up by title
   // each time, as the list can shift under us. Returns true, false (didn't open) or 'gone' (row vanished).
+  // ---- Updates: cut to length ----
+  // The player's duration box is the LAST duration field in its controls (the first is the playhead clock)
+  function findDurationField() {
+    const sel = 'input[class*="player__StyledDurationField"], [class*="player__Wrapper"] input[data-show-frames]';
+    const ctl = [...document.querySelectorAll('[class*="player__StyledControls"]')].find(visible);
+    return [...(ctl || document).querySelectorAll(sel)].filter(visible).pop() || null;
+  }
+  const toFrames = (tc) => {
+    const m = /^(\d+):(\d{2}):(\d{2})[.:;](\d{2})$/.exec(norm(tc));
+    return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * CONFIG.fps + +m[4] : null;
+  };
+  const toTimecode = (f) => {
+    const p = (n) => String(n).padStart(2, '0');
+    const sec = Math.floor(f / CONFIG.fps);
+    return `${p(Math.floor(sec / 3600))}:${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}.${p(f % CONFIG.fps)}`;
+  };
+  const enter = (el, type) => el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+
+  // Returns null when done, or a message saying why it stopped
+  async function cutToLength(title) {
+    const rule = CONFIG.updateLengths.find((r) => r.title.every((re) => re.test(title)));
+    if (!rule) return `Couldn't tell which bulletin "${title}" is for, so its length wasn't set`;
+    const want = rule.seconds * CONFIG.fps, tc = toTimecode(want);
+    const field = await waitFor(findDurationField);
+    const have = field && toFrames(field.value);
+    if (have == null) return `Couldn't read the length – set it to ${tc} yourself`;
+    if (have === want) return null;
+    if (have < want) return `This update is only ${toTimecode(have)} – shorter than ${tc}, so it wasn't cut`;
+    log('Cutting', field.value, '→', tc);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    field.focus({ preventScroll: true });
+    field.select?.();
+    setter.call(field, tc);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    enter(field, 'keydown'); enter(field, 'keypress'); enter(field, 'keyup');
+    await settle();
+    field.blur();
+    const ok = await waitFor(() => { const f = findDurationField(); return f && toFrames(f.value) === want; }, 3000);
+    return ok ? null : `Couldn't cut it to ${tc} – set the length yourself`;
+  }
+
   async function openRow(title) {
     const find = () => listRows().find((r) => rowTitle(r) === title);
     const before = headerTitles().filter((t) => t !== title);
@@ -892,6 +944,9 @@
         if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
           return toast('The media editor didn\'t open – press Option+C once it has', true);
         }
+        status.busy('Cutting to length');
+        const cut = await cutToLength(title);
+        if (cut) return toast(`⚠ ${cut}.\nNothing was captioned – fix it, then press Shift+Option+C.`, true, null, CONFIG.reportMs);
         ready = true;
       } else {
 
