@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Player Speed
 // @namespace    nxt.tools
-// @version      1.2
+// @version      1.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
-// @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.5x → 2x (remembered across items)
+// @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.25x → 1.5x → 2x (remembered across items)
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -15,7 +15,7 @@
 
   // ---- Settings ----
   const CONFIG = {
-    speeds: [1, 1.5, 2],   // the button cycles through these
+    speeds: [1, 1.25, 1.5, 2],   // the button cycles through these
     controls: '[class*="player__StyledControls"]',  // the player's control bar – the button goes at its end
   };
 
