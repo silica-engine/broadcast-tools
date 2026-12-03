@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Player Speed
 // @namespace    nxt.tools
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.5x → 2x (remembered across items)
@@ -25,8 +25,12 @@
   const wantRate = () => rate;
   const fast = () => rate !== 1;
 
-  // Set the speed on every video/audio element, and put it back whenever nxt loads a new item or resets it
+  // Small clip previews inside a script (the rich-text editor) are left alone – only the big player
+  const inScript = (el) => !!el.closest('[contenteditable]');
+
+  // Set the speed on the big player's video/audio, and put it back whenever nxt loads a new item or resets it
   const apply = (el) => {
+    if (inScript(el)) return;
     if (el.playbackRate !== wantRate()) { el.preservesPitch = true; el.playbackRate = wantRate(); }
   };
   const applyAll = () => document.querySelectorAll('video, audio').forEach(apply);
@@ -74,6 +78,7 @@
     queued = false;
     document.querySelectorAll(CONFIG.controls).forEach((ctl) => {
       if (ctl.parentElement && ctl.parentElement.closest(CONFIG.controls)) return;   // outermost bar only
+      if (inScript(ctl)) { ctl.querySelectorAll('.nxt-speed-btn').forEach((b) => b.remove()); return; }
       if (!ctl.querySelector(':scope > .nxt-speed-btn')) ctl.appendChild(makeButton());
     });
     if (fast()) applyAll();
