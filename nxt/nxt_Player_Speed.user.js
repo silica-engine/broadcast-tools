@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Player Speed
 // @namespace    nxt.tools
-// @version      1.3
+// @version      1.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.25x → 1.5x → 2x (remembered across items)
@@ -55,7 +55,7 @@
     btn.type = 'button';
     btn.className = 'nxt-speed-btn';
     Object.assign(btn.style, {
-      font: 'bold 12px system-ui', padding: '2px 6px', margin: '0 4px', minWidth: '30px',
+      font: 'bold 12px system-ui', padding: '2px 0', margin: '0 4px', width: '46px', textAlign: 'center', fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box',
       border: '1px solid currentColor', borderRadius: '4px', cursor: 'pointer', flex: '0 0 auto',
       alignSelf: 'center',
     });
