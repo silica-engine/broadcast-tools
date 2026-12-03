@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.36
+// @version      2.37
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -861,13 +861,23 @@
     const ps = [...a.querySelectorAll('[class*="player__StyledRoot"], video')];
     return ps.every((p) => p === player || player.contains(p) || p.contains(player));
   }
+  // The script's events aren't all video clips (playoffs mix in other event types), so the button count
+  // needn't match the event count. Prefer the button that shares a block with the first clip's player;
+  // otherwise the first button, as long as it comes before the second clip's player.
   function firstClipButton(clips) {
     const btns = fullEditorButtons();
-    if (btns.length === clips) return btns[0];
-    if (btns.length === 1) {
-      const first = clipPlayers()[0];
-      if (first && sameBlock(btns[0], first)) return btns[0];
+    if (!btns.length) return null;
+    const players = clipPlayers();
+    const first = players[0];
+    if (first) {
+      const own = btns.find((b) => sameBlock(b, first));
+      if (own) return own;
     }
+    if (btns.length === clips) return btns[0];
+    const second = players.find((p) => first && !first.contains(p) && !p.contains(first));
+    if (first && (!second || docOrder(btns[0], second) < 0)) return btns[0];
+    if (!first && btns.length === 1) return btns[0];
+    console.warn('[nxt-caption] No full-editor button matched the first clip', { buttons: btns.length, players: players.length, clips });
     return null;
   }
 
