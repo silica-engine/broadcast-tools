@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Storyboard Hotkey
 // @namespace    nxt.tools
-// @version      5.2
+// @version      5.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
 // @description  Select an item (in the browser, or click into the open item's panel) and press Ctrl+Option+S (Ctrl+Alt+S on Windows) to open the storyboard it's used in
@@ -567,6 +567,6 @@
     });
     d.addEventListener('click', () => d.remove());
     document.body.appendChild(d);
-    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? 5000 : 1800);
+    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? 20000 : 1800);   // errors stay 20 s (click to dismiss)
   }
 })();

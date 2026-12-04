@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -1250,7 +1250,7 @@
     });
     d.addEventListener('click', () => { d.remove(); if (onClick) onClick(); });
     document.body.appendChild(d);
-    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, ms || (warn ? 5000 : 1800));
+    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? Math.max(ms, 20000) : (ms || 1800));   // errors stay 20 s (click to dismiss)
   }
 
   loadCorrections();
@@ -1866,7 +1866,7 @@
     });
     d.addEventListener('click', () => d.remove());
     document.body.appendChild(d);
-    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? 5000 : 1800);
+    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? 20000 : 1800);   // errors stay 20 s (click to dismiss)
   }
 })();
 
@@ -2475,6 +2475,6 @@
     });
     d.addEventListener('click', () => d.remove());
     document.body.appendChild(d);
-    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, ms || (warn ? 5000 : 1800));
+    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, warn ? Math.max(ms, 20000) : (ms || 1800));   // errors stay 20 s (click to dismiss)
   }
 })();
