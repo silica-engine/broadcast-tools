@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.40
+// @version      2.41
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -67,6 +67,7 @@
     // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
     warnOtherUser: true,
     warnExisting: true,
+    skipMinutes: 15,       // QC: an item skipped with "Skip to next" stays skipped this long (or until you reload)
     // QC flow: Ctrl+Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
     // nxt Approve Hotkey's Ctrl+Option+Shift+N approves, then hands over to this.
     qcKey: 'KeyN',
@@ -471,7 +472,8 @@
   }
 
   // A clear yes/no box. Cancel is the default: Esc or Enter cancels, only the orange button continues.
-  function confirmBox(title, body, okLabel) {
+  // extraLabel adds a middle button that resolves 'extra'.
+  function confirmBox(title, body, okLabel, extraLabel) {
     status.release();
     return new Promise((resolve) => {
       const wrap = document.createElement('div');
@@ -501,17 +503,19 @@
       };
       const cancel = mk('Cancel – leave it', '#444');
       const ok = mk(okLabel, '#b45309');
-      btns.append(cancel, ok);
+      const extra = extraLabel ? mk(extraLabel, '#2563eb') : null;
+      btns.append(...[cancel, extra, ok].filter(Boolean));
       box.append(h, p, btns);
       wrap.appendChild(box);
       const finish = (v) => { document.removeEventListener('keydown', onKey, true); wrap.remove(); resolve(v); };
       const onKey = (e) => {
-        if (e.key === 'Escape' || (e.key === 'Enter' && document.activeElement !== ok)) {
+        if (e.key === 'Escape' || (e.key === 'Enter' && document.activeElement !== ok && document.activeElement !== extra)) {
           e.preventDefault(); e.stopPropagation(); finish(false);
         }
       };
       cancel.addEventListener('click', () => finish(false));
       ok.addEventListener('click', () => finish(true));
+      if (extra) extra.addEventListener('click', () => finish('extra'));
       document.addEventListener('keydown', onKey, true);
       document.body.appendChild(wrap);
       cancel.focus();
@@ -741,11 +745,18 @@
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
-      if (CONFIG.warnOtherUser && otherUsers() &&
-          !await confirmBox('Someone else is in this item',
-            'Another person has this item open right now and may be working on the captions.\n\n' +
-            'Check with them before captioning, or you could overwrite their work.',
-            'Caption anyway')) {
+      const someone = CONFIG.warnOtherUser && otherUsers();
+      const answer = someone && await confirmBox('Someone else is in this item',
+        'Another person has this item open right now and may be working on the captions.\n\n' +
+        'Check with them before captioning, or you could overwrite their work.',
+        'Caption anyway', qc ? 'Skip to next' : null);
+      if (answer === 'extra') {
+        // Skip: close it, keep it out of the QC picks for a while, and let qcNext open the next one
+        if (lastOpenedKey) skipped.set(lastOpenedKey, now() + CONFIG.skipMinutes * 60000);
+        await closeOpenItems();
+        return 'skip';
+      }
+      if (someone && answer !== true) {
         if (qc) {
           const closed = await closeOpenItems();
           if (!closed) return toast('Stopped – someone else is in this item. Couldn\'t find the close button, so close it yourself', true);
@@ -821,6 +832,8 @@
 
   // The last row Ctrl+Option+N opened – after an approval it's skipped even if it lingers in the list
   let lastOpenedKey = '';
+  // Rows skipped with "Skip to next" (someone else was in them): row key → time the skip runs out. Cleared on reload.
+  const skipped = new Map();
 
   // Always the top row (approved items drop out of the list), passing over the row that was just approved
   function pickTopRow(approved) {
@@ -831,8 +844,10 @@
         rows.find(isOpenRow) ||
         (rows.filter((r) => rowTitle(r) === approved).length === 1 ? rows.find((r) => rowTitle(r) === approved) : null);
     }
-    const row = rows.find((r) => r !== skip);
-    return row ? { row } : { done: true };
+    for (const [k, until] of skipped) if (until < now()) skipped.delete(k);
+    const left = rows.filter((r) => r !== skip);
+    const row = left.find((r) => !skipped.has(rowKey(r)));
+    return row ? { row } : { done: true, allSkipped: left.length > 0 };
   }
 
   // Read the script (a Lexical editor) without touching it, and find its event blocks
@@ -1020,6 +1035,7 @@
         const pick = pickTopRow(approved);
         if (pick.done) {
           if (!document.querySelector('[class*="components__StyledBrowser"]')) return toast('Open your QC list first – no list found on screen', true);
+          if (pick.allSkipped) return toast('Every item left in the list was skipped (someone else is in them) – try again in a few minutes', true);
           return status.done('QC list finished – no more items', 4000);
         }
         title = rowTitle(pick.row);
@@ -1072,7 +1088,8 @@
       busy = false;
       status.release();
     }
-    if (ready) await createCaptions(true, true);   // QC always refreshes the media first, like Ctrl+Option+C
+    // QC always refreshes the media first, like Ctrl+Option+C. "Skip to next" comes back as 'skip'.
+    if (ready && await createCaptions(true, true) === 'skip') return qcNext();
   }
 
   // nxt Approve Hotkey (Ctrl+Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
