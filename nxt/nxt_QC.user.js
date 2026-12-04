@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.2
+// @version      1.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -12,6 +12,63 @@
 // @connect      raw.githubusercontent.com
 // @run-at       document-idle
 // ==/UserScript==
+
+// ---- Tag names from an item's header, shared by every part below ----
+// On a wide screen the header shows tag chips with their names. On a narrow one it shows only coloured dots,
+// and the names appear in a popup on hover – reveal() hovers the dots once and remembers what the popup said.
+const nxtTags = (() => {
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const cache = new WeakMap();   // header element → { names, at }
+  const fromChips = (root) => [...root.querySelectorAll('[class*="promoted-tags__Name"]')]
+    .filter((e) => !e.closest('[data-nxt-board-item-container]'))
+    .map((e) => norm(e.textContent).toUpperCase()).filter(Boolean);
+  const fromAttrs = (root) => [...root.querySelectorAll('[class*="promoted-tags"] [title], [class*="promoted-tags"] [aria-label], [class*="promoted-tags"] [data-tooltip]')]
+    .filter((e) => !e.closest('[data-nxt-board-item-container]'))
+    .map((e) => norm(e.getAttribute('title') || e.getAttribute('aria-label') || e.getAttribute('data-tooltip')).toUpperCase())
+    .filter((t) => t && t !== 'SELECT TAGS');
+  function read(root) {
+    if (!root) return [];
+    const names = fromChips(root);
+    if (names.length) return names;
+    const attrs = fromAttrs(root);
+    if (attrs.length) return attrs;
+    const c = cache.get(root);
+    return c && Date.now() - c.at < 120000 ? c.names : [];
+  }
+  const fire = (el, types) => {
+    const r = el.getBoundingClientRect();
+    const o = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const t of types) el.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...o, pointerType: 'mouse' }) : new MouseEvent(t, o));
+  };
+  async function reveal(root) {
+    if (!root || read(root).length) return read(root);
+    const dots = [...root.querySelectorAll('[class*="promoted-tags"]')].find((e) => e.getClientRects().length);
+    if (!dots) return [];
+    const added = [];
+    const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n); });
+    mo.observe(document.body, { childList: true, subtree: true });
+    fire(dots, ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']);
+    let names = [];
+    for (let t = 0; t < 30 && !names.length; t++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const seen = new Set();
+      for (const n of added) {
+        if (!n.isConnected || root.contains(n)) continue;
+        for (const leaf of [n, ...n.querySelectorAll('*')]) {
+          if (leaf.children.length) continue;
+          const txt = norm(leaf.textContent).toUpperCase();
+          if (txt && txt.length <= 40 && txt !== 'SELECT TAGS') seen.add(txt);
+        }
+      }
+      names = [...seen];
+    }
+    mo.disconnect();
+    fire(dots, ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']);
+    if (names.length) cache.set(root, { names, at: Date.now() });
+    return names;
+  }
+  return { read, reveal };
+})();
 
 (function () {
   'use strict';
@@ -767,6 +824,9 @@
         return status.done('Cancelled – nothing changed');
       }
       // An update opened by hand: cut it to the bulletin length first, as the QC flow does
+      if (!qc) for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
+        if (visible(tb)) await nxtTags.reveal(tb.closest('[data-nxt-toolbar]') || tb.parentElement);
+      }
       if (!qc && isUpdateOpen()) {
         status.busy('Cutting to length');
         const cut = await cutToLength(headerTitles()[0] || '');
@@ -964,8 +1024,7 @@
   function isUpdateOpen() {
     return [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].filter(visible).some((tb) => {
       const row = tb.closest('[data-nxt-toolbar]') || tb.parentElement;
-      return [...row.querySelectorAll('[class*="promoted-tags__Name"]')]
-        .some((e) => visible(e) && CONFIG.updateTag.test(norm(e.textContent)));
+      return nxtTags.read(row).some((t) => CONFIG.updateTag.test(t));
     });
   }
   // The player's duration box is the LAST duration field in its controls (the first is the playhead clock)
@@ -1349,9 +1408,7 @@
   const promotedTags = () => {
     const tb = assetToolbar();
     if (!tb) return null;
-    return [...tb.querySelectorAll('[class*="promoted-tags__Name"]')]
-      .filter((e) => visible(e) && !e.closest('[data-nxt-board-item-container]'))
-      .map((e) => norm(e.textContent).toUpperCase());
+    return nxtTags.read(tb);
   };
   // Location: the asset's own location tag – tags only, as titles are often named wrong.
   // Returns { error } if there's no toolbar or more than one location tag, rather than guessing.
@@ -1671,6 +1728,7 @@
         log('On storyboard; target:', target);
         if (target.error) return toast(target.error, true);
       } else {
+        await nxtTags.reveal(assetToolbar());
         target = currentTarget();
         if (target.error) return toast(target.error, true);
         if (!target.location) return toast(`⚠ This asset has no location tag (${CONFIG.locations.join(', ')}) – nothing moved`, true);
@@ -1741,6 +1799,7 @@
 
   async function approveAndNextRun(next) {
     const t0 = now();
+    await nxtTags.reveal(assetToolbar());
     const tags = promotedTags() || [];
     if (tags.includes(CONFIG.publishTag) && !columnCount(CONFIG.fromColumn)) {
       if (document.documentElement.dataset.nxtPublish !== 'ready') {
@@ -1991,8 +2050,7 @@
   const mediaTags = () => {
     const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
     if (!tb) return null;
-    return [...tb.querySelectorAll('[class*="promoted-tags__Name"]')]
-      .filter(visible).map((e) => norm(e.textContent).toUpperCase());
+    return nxtTags.read(tb);
   };
 
   // Returns a letter, null (no region found), or { error } if the tags name more than one region
@@ -2343,6 +2401,7 @@
     const title = mediaTitle();
     if (!title || onPublishPage()) { toast('Open the update\'s media first – nothing published', true); return false; }
     ssSet(SS_NEXT, null);   // QC does both Lismore versions itself
+    await nxtTags.reveal([...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible));
     const target = await workOutName(title);
     if (!target) return false;
     if (target.error) { toast(target.error, true); return false; }
