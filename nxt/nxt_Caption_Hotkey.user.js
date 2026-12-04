@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.38
+// @version      2.39
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -73,6 +73,7 @@
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
     qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
     scriptIcon: 'lu-text',           // the list's icon for a TX Script row; any other row is media, captioned directly
+    updateTag: /\bUPDATES?\b/i,      // ...and a media row is only treated as an update with this tag
     // Updates (media rows): cut to the bulletin's length first by typing it over the duration box.
     // Same lengths as nxt Publish Hotkey – keep the two in step. First title match wins.
     updateLengths: [
@@ -986,7 +987,9 @@
         const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
         const tags = norm(cells[cells.length - 1]?.textContent);
         multi = CONFIG.qcMultiTag.test(tags);
-        isScript = pick.row.querySelector('[data-icon]')?.getAttribute('data-icon') === CONFIG.scriptIcon;
+        // Media (update) only when the row has no TX Script icon anywhere AND carries the UPDATES tag –
+        // the first icon in a row isn't always the type icon, so one signal alone misfired
+        isScript = !!pick.row.querySelector(`[data-icon="${CONFIG.scriptIcon}"]`) || !CONFIG.updateTag.test(tags);
         status.busy('Opening ' + title.slice(0, 40));
         log('QC next:', title, attempt ? '(retry)' : '');
         const key = rowKey(pick.row);
