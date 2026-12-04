@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Player Speed
 // @namespace    nxt.tools
-// @version      1.4
+// @version      1.5
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Player_Speed.user.js
 // @description  Adds a speed button to the nxt media player. Click it to cycle 1x → 1.25x → 1.5x → 2x (remembered across items)
@@ -26,7 +26,9 @@
   const fast = () => rate !== 1;
 
   // Small clip previews inside a script (the rich-text editor) are left alone – only the big player
-  const inScript = (el) => !!el.closest('[contenteditable]');
+  // Only the full-size media player: not clip previews in scripts, or the player embedded in a
+  // publish form (e.g. File Upload / S3)
+  const inScript = (el) => !!el.closest('[contenteditable], form, [class*="publish-editor"]');
 
   // Set the speed on the big player's video/audio, and put it back whenever nxt loads a new item or resets it
   const apply = (el) => {
