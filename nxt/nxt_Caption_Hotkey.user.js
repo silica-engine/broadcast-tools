@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.37
+// @version      2.38
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -1117,12 +1117,54 @@
     };
   })();
 
+  // Errors get a Copy button (copies the message plus the script's name and version)
+  function copyText(text) {
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      Object.assign(ta.style, { position: 'fixed', top: '-1000px', opacity: '0' });
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+      ta.remove();
+      return ok;
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(() => true, fallback);
+    }
+    return Promise.resolve(fallback());
+  }
+  function addCopyButton(d, msg) {
+    let who = '';
+    try { who = `[${GM_info.script.name} ${GM_info.script.version}] `; } catch (e) { /* ignore */ }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Copy';
+    Object.assign(b.style, {
+      marginLeft: '12px', padding: '2px 8px', font: 'bold 12px system-ui', color: '#fff',
+      background: 'rgba(255,255,255,.18)', border: '1px solid rgba(255,255,255,.6)', borderRadius: '4px',
+      cursor: 'pointer', verticalAlign: 'middle',
+    });
+    b.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const ok = await copyText(who + msg);
+      b.textContent = ok ? 'Copied' : 'Copy failed';
+    });
+    d.appendChild(b);
+    // Stay up while the pointer is over it, so there's time to click Copy
+    d.addEventListener('mouseenter', () => { d.dataset.hover = '1'; });
+    d.addEventListener('mouseleave', () => { delete d.dataset.hover; setTimeout(() => { if (!d.dataset.hover) d.remove(); }, 2000); });
+  }
+
   function toast(msg, warn = false, onClick = null, ms = 0) {
     status.release();
     document.querySelectorAll('.nxt-caption-toast').forEach((t) => t.remove());
     const d = document.createElement('div');
     d.className = 'nxt-caption-toast';
     d.textContent = msg;
+    if (warn) addCopyButton(d, msg);
     Object.assign(d.style, {
       position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)',
       background: warn ? '#b45309' : '#222', color: '#fff', padding: '10px 16px',
@@ -1132,7 +1174,7 @@
     });
     d.addEventListener('click', () => { d.remove(); if (onClick) onClick(); });
     document.body.appendChild(d);
-    setTimeout(() => d.remove(), ms || (warn ? 5000 : 1800));
+    setTimeout(() => { if (!d.dataset.hover) d.remove(); }, ms || (warn ? 5000 : 1800));
   }
 
   loadCorrections();
