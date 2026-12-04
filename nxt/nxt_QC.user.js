@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.3
+// @version      1.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -42,14 +42,18 @@ const nxtTags = (() => {
   };
   async function reveal(root) {
     if (!root || read(root).length) return read(root);
-    const dots = [...root.querySelectorAll('[class*="promoted-tags"]')].find((e) => e.getClientRects().length);
+    // Hover the dots box itself (the hover-card trigger, data-state="closed"): React only sends the
+    // enter to elements the pointer moves into, so hovering an outer container doesn't open it
+    const dots = ['[class*="promoted-tags__Box"]', '[class*="promoted-tags"][data-state]', '[class*="promoted-tags__Color"]', '[class*="promoted-tags"]']
+      .map((sel) => [...root.querySelectorAll(sel)].find((e) => e.getClientRects().length)).find(Boolean);
     if (!dots) return [];
     const added = [];
     const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n); });
     mo.observe(document.body, { childList: true, subtree: true });
     fire(dots, ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']);
+    const nudge = setInterval(() => fire(dots, ['pointermove', 'mousemove']), 150);
     let names = [];
-    for (let t = 0; t < 30 && !names.length; t++) {
+    for (let t = 0; t < 60 && !names.length; t++) {   // the hover card opens after a short delay
       await new Promise((r) => setTimeout(r, 50));
       const seen = new Set();
       for (const n of added) {
@@ -62,6 +66,7 @@ const nxtTags = (() => {
       }
       names = [...seen];
     }
+    clearInterval(nudge);
     mo.disconnect();
     fire(dots, ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']);
     if (names.length) cache.set(root, { names, at: Date.now() });
