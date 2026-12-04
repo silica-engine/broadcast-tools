@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Caption Hotkey
 // @namespace    nxt.tools
-// @version      2.39
+// @version      2.40
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Caption_Hotkey.user.js
 // @description  In the media editor, press Ctrl+Option+C (Ctrl+Alt+C on Windows) to generate subtitles (refreshing the media first; add Shift to skip the refresh), then fix known transcription mistakes. Ctrl+Option+N opens the next item in the QC list and captions it
@@ -437,6 +437,39 @@
     return n;
   }
 
+  // Close the open item(s) – the clip editor, then the TX Script behind it if that shows next.
+  // Looks for nxt's close (X) button on the item's toolbar row. Returns how many it closed.
+  const CLOSE_SEL = 'button[title^="Close" i], button[aria-label^="Close" i], [role="button"][title^="Close" i], ' +
+    '[role="button"][aria-label^="Close" i], [data-icon*="close" i], [data-icon="lu-x"], [data-icon="md-clear"]';
+  function findCloseButton() {
+    for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
+      if (!visible(tb)) continue;
+      let row = tb.closest('[data-nxt-toolbar]') || tb.parentElement;
+      for (let up = 0; row && up < 3; up++, row = row.parentElement) {
+        const hit = [...row.querySelectorAll(CLOSE_SEL)].find(visible);
+        if (hit) return hit.closest('button, [role="button"]') || hit;
+      }
+    }
+    return null;
+  }
+  let qcTitle = '';   // the QC row's title (the TX Script) – the only item closed after the clip
+  async function closeOpenItems() {
+    let closed = 0;
+    for (let i = 0; i < 2; i++) {
+      if (i && !headerTitles().includes(qcTitle)) break;
+      const before = headerTitles().join('|');
+      const btn = findCloseButton();
+      if (!btn) break;
+      log('Closing', before);
+      click(btn);
+      if (!await waitFor(() => headerTitles().join('|') !== before, 3000)) break;
+      closed++;
+      await settle();
+      if (!headerTitles().length) break;
+    }
+    return closed;
+  }
+
   // A clear yes/no box. Cancel is the default: Esc or Enter cancels, only the orange button continues.
   function confirmBox(title, body, okLabel) {
     status.release();
@@ -699,7 +732,8 @@
     }, 8000);
   }, true);
 
-  async function createCaptions(refresh) {
+  // qc: started by the QC flow – on a bail-out because someone else is in it, close the item so we don't show as present
+  async function createCaptions(refresh, qc = false) {
     if (busy) return;
     start = now();
     busy = true;
@@ -712,6 +746,11 @@
             'Another person has this item open right now and may be working on the captions.\n\n' +
             'Check with them before captioning, or you could overwrite their work.',
             'Caption anyway')) {
+        if (qc) {
+          const closed = await closeOpenItems();
+          if (!closed) return toast('Stopped – someone else is in this item. Couldn\'t find the close button, so close it yourself', true);
+          return status.done('Stopped – someone else is in it, so it was closed');
+        }
         return status.done('Cancelled – nothing changed');
       }
       status.busy(refresh ? 'Refreshing media' : 'Creating captions');
@@ -990,6 +1029,7 @@
         // Media (update) only when the row has no TX Script icon anywhere AND carries the UPDATES tag –
         // the first icon in a row isn't always the type icon, so one signal alone misfired
         isScript = !!pick.row.querySelector(`[data-icon="${CONFIG.scriptIcon}"]`) || !CONFIG.updateTag.test(tags);
+        qcTitle = title;
         status.busy('Opening ' + title.slice(0, 40));
         log('QC next:', title, attempt ? '(retry)' : '');
         const key = rowKey(pick.row);
@@ -1032,7 +1072,7 @@
       busy = false;
       status.release();
     }
-    if (ready) await createCaptions(true);   // QC always refreshes the media first, like Ctrl+Option+C
+    if (ready) await createCaptions(true, true);   // QC always refreshes the media first, like Ctrl+Option+C
   }
 
   // nxt Approve Hotkey (Ctrl+Option+Shift+N) signals here once it has approved; it leaves the approved title on <html>
