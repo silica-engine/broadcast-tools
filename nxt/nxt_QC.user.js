@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -1267,6 +1267,7 @@
     qcKey: 'KeyD',          // Ctrl+Option+D ("done"): approve, then open the next QC item and caption it
     publishTag: 'UPDATES',  // Ctrl+Option+D publishes these first (the QC script fills it in, you click Publish All)
     usedInLabel: 'Used In',
+    closerTag: 'CLOSER',    // closers: the media's Used In is too long, so the storyboard is found from the TX Script instead
     storyboardIcon: 'nxt-board',
     fromColumn: 'FOR QC APPROVAL',
     toColumn: 'APPROVED',
@@ -1359,7 +1360,7 @@
     if (!tags) return { error: 'Couldn\'t find the asset\'s header – nothing moved' };
     const locs = [...new Set(tags.filter((t) => CONFIG.locations.includes(t)))];
     if (locs.length > 1) return { error: `⚠ This asset has more than one location tag (${locs.join(', ')}) – nothing moved` };
-    return { title: assetTitle(), location: locs[0] || null };
+    return { title: assetTitle(), location: locs[0] || null, closer: tags.includes(CONFIG.closerTag) };
   };
   const forget = () => { try { sessionStorage.removeItem(SS_KEY); } catch (_) {} };
   const remember = (t) => { try { sessionStorage.setItem(SS_KEY, JSON.stringify({ ...t, at: Date.now() })); } catch (_) {} };
@@ -1632,6 +1633,23 @@
     return true;
   }
 
+  // Closers: go Back from the captioned media to the TX Script it was opened from (that has no CLOSER tag)
+  async function backToScript(title) {
+    status.busy('Closer – going back to the TX Script');
+    const back = [...document.querySelectorAll('button[title="Go Back"]')].find(visible);
+    if (!back) { toast('Closer: no Back button to get to the TX Script – open the script and press Ctrl+Option+A there', true); return false; }
+    click(back);
+    const ok = await waitFor(() => {
+      const tags = promotedTags();
+      return tags && assetTitle() !== title && !tags.includes(CONFIG.closerTag) && findMoreButton();
+    }, CONFIG.boardTimeoutMs);
+    if (!ok) { toast('Closer: Back didn\'t land on the TX Script – open the script and press Ctrl+Option+A there', true); return false; }
+    log('Closer: on the script', assetTitle());
+    await sleep(300);
+    status.busy('Approving');
+    return true;
+  }
+
   // Returns true only once the card has landed in APPROVED
   async function approve() {
     if (busy) return false;
@@ -1658,6 +1676,7 @@
         if (!target.location) return toast(`⚠ This asset has no location tag (${CONFIG.locations.join(', ')}) – nothing moved`, true);
         remember(target);
         log('Target:', target);
+        if (target.closer && !await backToScript(target.title)) return;
         if (!await goToStoryboard()) return;
       }
 
