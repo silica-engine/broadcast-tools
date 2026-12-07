@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.4
+// @version      1.5
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -129,6 +129,7 @@ const nxtTags = (() => {
     // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
     warnOtherUser: true,
     warnExisting: true,
+    presenceWaitMs: 2500,  // QC: how long to wait after opening for nxt to show who else is in the item
     skipMinutes: 15,       // QC: an item skipped with "Skip to next" stays skipped this long (or until you reload)
     // QC flow: Ctrl+Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
     // Ctrl+Option+D approves, then hands over to this.
@@ -800,6 +801,35 @@ const nxtTags = (() => {
     }, 8000);
   }, true);
 
+  // Someone else in the item? Asks before anything is changed. nxt fills in the presence avatars a moment
+  // after an item opens, so waitMs gives them time to appear. Returns 'go', 'skip' (Skip to next: closed
+  // and skipped) or 'stop' (closed in QC / left alone by hand). allowed: they already said "Caption anyway".
+  let allowedKey = null;
+  async function othersCheck(qc, waitMs = 0) {
+    if (!CONFIG.warnOtherUser) return 'go';
+    const someone = otherUsers() || (waitMs && await waitFor(otherUsers, waitMs));
+    if (!someone) return 'go';
+    const here = qc ? lastOpenedKey : location.href;
+    if (allowedKey && allowedKey === here) return 'go';
+    const answer = await confirmBox('Someone else is in this item',
+      'Another person has this item open right now and may be working on the captions.\n\n' +
+      'Check with them before captioning, or you could overwrite their work.',
+      'Caption anyway', qc ? 'Skip to next' : null);
+    if (answer === true) { allowedKey = here; return 'go'; }
+    if (answer === 'extra') {
+      // Skip: close it, keep it out of the QC picks for a while, and let qcNext open the next one
+      if (lastOpenedKey) skipped.set(lastOpenedKey, now() + CONFIG.skipMinutes * 60000);
+      await closeOpenItems();
+      return 'skip';
+    }
+    if (qc) {
+      const closed = await closeOpenItems();
+      if (!closed) toast('Stopped – someone else is in this item. Couldn\'t find the close button, so close it yourself', true);
+      else status.done('Stopped – someone else is in it, so it was closed');
+    } else status.done('Cancelled – nothing changed');
+    return 'stop';
+  }
+
   // qc: started by the QC flow – on a bail-out because someone else is in it, close the item so we don't show as present
   async function createCaptions(refresh, qc = false) {
     if (busy) return;
@@ -809,25 +839,9 @@ const nxtTags = (() => {
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
-      const someone = CONFIG.warnOtherUser && otherUsers();
-      const answer = someone && await confirmBox('Someone else is in this item',
-        'Another person has this item open right now and may be working on the captions.\n\n' +
-        'Check with them before captioning, or you could overwrite their work.',
-        'Caption anyway', qc ? 'Skip to next' : null);
-      if (answer === 'extra') {
-        // Skip: close it, keep it out of the QC picks for a while, and let qcNext open the next one
-        if (lastOpenedKey) skipped.set(lastOpenedKey, now() + CONFIG.skipMinutes * 60000);
-        await closeOpenItems();
-        return 'skip';
-      }
-      if (someone && answer !== true) {
-        if (qc) {
-          const closed = await closeOpenItems();
-          if (!closed) return toast('Stopped – someone else is in this item. Couldn\'t find the close button, so close it yourself', true);
-          return status.done('Stopped – someone else is in it, so it was closed');
-        }
-        return status.done('Cancelled – nothing changed');
-      }
+      if (!qc) allowedKey = null;
+      const who = await othersCheck(qc, qc ? 1500 : 0);   // the clip is its own item – someone can be in it and not the script
+      if (who !== 'go') return who === 'skip' ? 'skip' : undefined;
       // An update opened by hand: cut it to the bulletin length first, as the QC flow does
       if (!qc) for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
         if (visible(tb)) await nxtTags.reveal(tb.closest('[data-nxt-toolbar]') || tb.parentElement);
@@ -841,6 +855,9 @@ const nxtTags = (() => {
 
       if (!await openTranscribe()) return;
 
+      // Last look just before Edit Media – the avatar can turn up late
+      const late = await othersCheck(qc);
+      if (late !== 'go') return late === 'skip' ? 'skip' : undefined;
       log(refresh ? 'Refreshing media first' : 'Skipping media refresh');
       if (refresh && !await refreshMedia()) return;
 
@@ -1106,7 +1123,7 @@ const nxtTags = (() => {
     start = now();
     busy = true;
     cancelled = false;
-    let ready = false;
+    let ready = false, skipToNext = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
       if (approved) { status.busy('Waiting for the list to update'); await sleep(1000); }   // let the approved item leave the list
@@ -1133,6 +1150,12 @@ const nxtTags = (() => {
         if (res === true) lastOpenedKey = key;
       }
       if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Ctrl+Option+C`, true);
+      allowedKey = null;
+      // Someone else in it? Ask before touching anything (cutting, opening the clip, Edit Media)
+      status.busy('Checking who\'s in it');
+      const who = await othersCheck(true, CONFIG.presenceWaitMs);
+      if (who === 'skip') { skipToNext = true; return; }
+      if (who === 'stop') return;
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
@@ -1168,6 +1191,7 @@ const nxtTags = (() => {
       busy = false;
       status.release();
     }
+    if (skipToNext) return qcNext();
     // QC always refreshes the media first, like Ctrl+Option+C. "Skip to next" comes back as 'skip'.
     if (ready && await createCaptions(true, true) === 'skip') return qcNext();
   }
