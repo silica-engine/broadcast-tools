@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.9
+// @version      1.10
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -131,12 +131,13 @@ const nxtTags = (() => {
     createLabels: ['Create Subtitles', 'Overwrite Subtitles'],  // confirm button – "Overwrite" when subtitles already exist
     // Subtitle style, chosen in the Create Subtitles dialog by media title (first match wins; no match = leave as is)
     // Optional speakers: { 2: 'Style' } sets that speaker's row under Speaker Styles (skipped if nxt found fewer speakers)
+    // Optional otherSpeakers: 'Style' sets every speaker after #1 that has no entry in speakers
     styleRules: [
       { title: /\bRVO\b/i, style: 'Journalist Speaking' },
       { title: /\bPLUG\s*[12]\b/i, style: 'Journalist Speaking' },   // keeps captions clear of the lower third
       { title: /\bOPE(NER)?\b/i, style: 'Journalist Speaking' },   // openers (OPE / OPENER)
-      // VSV: interview speaker in a different colour
-      { title: /\bVSV\b/i, style: 'Journalist Speaking', speakers: { 2: 'News Story Talent 1' } },
+      // VSV: every interview speaker (2, 3, …) in a different colour
+      { title: /\bVSV\b/i, style: 'Journalist Speaking', otherSpeakers: 'News Story Talent 1' },
     ],
     timeoutMs: 8000,
     stepDelayMs: 400,  // pause before and after each click so nxt can catch up – raise if it still trips
@@ -499,14 +500,30 @@ const nxtTags = (() => {
       return false;
     }
 
-    for (const [n, style] of Object.entries(rule.speakers || {})) {
+    const setSpeaker = async (sp, n, style) => {
+      log(`Speaker ${n} style:`, style);
+      if (await chooseOption(sp, style)) return true;
+      toast(`Couldn't set Speaker ${n} to "${style}" – set it yourself, then confirm`, true);
+      return false;
+    };
+
+    const fixed = rule.speakers || {};
+    for (const [n, style] of Object.entries(fixed)) {
       const sp = await speakerSelect(root, n);
       if (!sp) { log(`No Speaker ${n} row – skipped`); notes.push(`Only one speaker found – Speaker ${n} style not set`); continue; }
-      log(`Speaker ${n} style:`, style);
-      if (!await chooseOption(sp, style)) {
-        toast(`Couldn't set Speaker ${n} to "${style}" – set it yourself, then confirm`, true);
-        return false;
+      if (!await setSpeaker(sp, n, style)) return false;
+    }
+
+    // Every speaker after #1 not listed above, until nxt runs out of Speaker rows
+    if (rule.otherSpeakers) {
+      let n = 2;
+      for (; n < 100; n++) {
+        if (fixed[n]) continue;
+        const sp = await speakerSelect(root, n);
+        if (!sp) break;
+        if (!await setSpeaker(sp, n, rule.otherSpeakers)) return false;
       }
+      if (n === 2) { log('Only one speaker – nothing to colour'); notes.push('Only one speaker found – speaker colour not set'); }
     }
     return true;
   }
