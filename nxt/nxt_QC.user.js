@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.8
+// @version      1.9
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -156,8 +156,7 @@ const nxtTags = (() => {
     qcKey: 'KeyN',
     qcClipMixin: 'V1dqLoYxqtr85B',   // the clip block nxt puts at the top of a TX Script
     qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
-    scriptIcon: 'lu-text',           // the list's icon for a TX Script row; any other row is media, captioned directly
-    updateTag: /\bUPDATES?\b/i,      // ...and a media row is only treated as an update with this tag
+    updateTag: /\bUPDATES?\b/i,      // QC treats an opened media item as an update only with this tag
     // Updates (media rows): cut to the bulletin's length first by typing it over the duration box.
     // Same lengths as the QC script – keep the two in step. First title match wins.
     updateLengths: [
@@ -927,17 +926,19 @@ const nxtTags = (() => {
   const listRows = () => [...document.querySelectorAll('[data-row-container]')]
     .filter((r) => visible(r) && !r.closest('[data-nxt-board-item-container]'))
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-  const rowTitle = (r) => norm(r.querySelectorAll('[class*="cell__ContentWrapper"]')[1]?.textContent);
+  // Each person's list can show different columns in a different order, so nothing is read from a fixed
+  // column: a row is only matched by its thumbnail, its open-in-editor flag, or a cell's exact text.
+  const rowCells = (r) => [...r.querySelectorAll('[class*="cell__ContentWrapper"]')].map((c) => norm(c.textContent));
+  const rowHasText = (r, text) => !!text && rowCells(r).includes(text);
   const headerTitles = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')]
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
 
   // Rows can share a title (e.g. the CEC and LGC versions of one promo), so a row is identified by its
-  // thumbnail, or failing that its title + tags
+  // thumbnail, or failing that everything the row shows
   const rowKey = (r) => {
     const img = r.querySelector('img[src]');
     if (img) return img.getAttribute('src');
-    const cells = r.querySelectorAll('[class*="cell__ContentWrapper"]');
-    return rowTitle(r) + '|' + norm(cells[cells.length - 1]?.textContent);
+    return rowCells(r).join('|');
   };
   const isOpenRow = (r) => r.getAttribute('data-open-in-editor') === 'true';
 
@@ -953,7 +954,7 @@ const nxtTags = (() => {
     if (approved) {
       skip = rows.find((r) => lastOpenedKey && rowKey(r) === lastOpenedKey) ||
         rows.find(isOpenRow) ||
-        (rows.filter((r) => rowTitle(r) === approved).length === 1 ? rows.find((r) => rowTitle(r) === approved) : null);
+        (rows.filter((r) => rowHasText(r, approved)).length === 1 ? rows.find((r) => rowHasText(r, approved)) : null);
     }
     for (const [k, until] of skipped) if (until < now()) skipped.delete(k);
     const left = rows.filter((r) => r !== skip);
@@ -1116,15 +1117,23 @@ const nxtTags = (() => {
 
   // Click + double-click straight away (double-click is what opens it). The row is looked up by its key
   // each time, as the list can shift under us. Returns true, false (didn't open) or 'gone' (row vanished).
-  async function openRow(key, title) {
+  // Returns true, false or 'gone'; on true, openedTitle is the new item's title (read from its own header)
+  let openedTitle = '';
+  async function openRow(key) {
     const find = () => listRows().find((r) => rowKey(r) === key);
-    const before = headerTitles().filter((t) => t !== title);
+    const before = headerTitles();
+    const titleEls = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')].filter(visible);
+    const beforeEls = new Set(titleEls());
     // nxt marks the row that's open in the editor – the surest sign, as the previous item can have the same title
     const flagged = listRows().some((r) => r.hasAttribute('data-open-in-editor'));
     const opened = () => {
       const r = find();
       if (flagged && !(r && isOpenRow(r))) return false;
-      return headerTitles().includes(title) && !headerTitles().some((t) => before.includes(t));
+      const now = headerTitles();
+      if (!now.length) return false;
+      if (flagged) return true;
+      // No flag to go by: a new header appeared (same title as before is fine – re-opening re-renders it)
+      return titleEls().some((el) => !beforeEls.has(el)) || now.join('|') !== before.join('|');
     };
     let row = find();
     if (!row) return 'gone';
@@ -1136,6 +1145,7 @@ const nxtTags = (() => {
     if (!await waitFor(() => opened() || !find(), CONFIG.openTimeoutMs)) return false;
     if (!opened()) return 'gone';
     await settle();
+    openedTitle = headerTitles().find((t) => !before.includes(t)) || headerTitles()[0] || '';
     return true;
   }
   // approved: title the QC script just approved – skipped if it's still in the list
@@ -1156,22 +1166,29 @@ const nxtTags = (() => {
           if (pick.allSkipped) return toast('Every item left in the list was skipped (someone else is in them) – try again in a few minutes', true);
           return status.done('QC list finished – no more items', 4000);
         }
-        title = rowTitle(pick.row);
-        const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
-        const tags = norm(cells[cells.length - 1]?.textContent);
-        // The tags column isn't always last (each person's list can show different columns), so look in the whole row
-        multi = CONFIG.qcMultiTag.test(tags) || CONFIG.qcMultiTag.test(norm(pick.row.textContent));
-        // Media (update) only when the row has no TX Script icon anywhere AND carries the UPDATES tag –
-        // the first icon in a row isn't always the type icon, so one signal alone misfired
-        isScript = !!pick.row.querySelector(`[data-icon="${CONFIG.scriptIcon}"]`) || !CONFIG.updateTag.test(tags);
-        qcTitle = title;
-        status.busy('Opening ' + title.slice(0, 40));
-        log('QC next:', title, attempt ? '(retry)' : '');
+        // Nothing is read from the row itself (people's lists show different columns): what the item is,
+        // its title and its tags all come from the item once it's open
+        status.busy('Opening the next item');
+        log('QC next', attempt ? '(retry)' : '');
         const key = rowKey(pick.row);
-        res = await openRow(key, title);
+        res = await openRow(key);
         if (res === true) lastOpenedKey = key;
       }
-      if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Ctrl+Option+C`, true);
+      if (res !== true) return toast('The next item didn\'t open – open it yourself, then press Ctrl+Option+C', true);
+      title = qcTitle = openedTitle;
+      status.busy('Opening ' + title.slice(0, 40));
+      // TX Script (a script editor shows) or media (it opens straight into the editor with TRANSCRIBE)?
+      const kind = await waitFor(() => (scriptEvents().editors ? 'script' : findTab(CONFIG.transcribeTab) ? 'media' : null), CONFIG.openTimeoutMs);
+      if (!kind) return toast(`Couldn't tell whether "${title}" is a TX Script or media – open it yourself, then press Ctrl+Option+C`, true);
+      isScript = kind === 'script';
+      // The item's own tags (read from its header; hovered open on a narrow screen)
+      const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
+      const itemTags = tb ? await nxtTags.reveal(tb.closest('[data-nxt-toolbar]') || tb.parentElement) : [];
+      multi = isScript && itemTags.some((t) => CONFIG.qcMultiTag.test(t));
+      log('Opened', kind, title, itemTags);
+      if (!isScript && !itemTags.some((t) => CONFIG.updateTag.test(t))) {
+        return toast(`"${title}" is media but not tagged UPDATES – caption it with Ctrl+Option+C if that's right`, true);
+      }
       allowedKey = null;
 
       if (!isScript) {
@@ -1191,13 +1208,6 @@ const nxtTags = (() => {
         ready = true;
       } else {
 
-      // The script's own tags too – the list may not show a tags column at all, or only as coloured dots
-      if (!multi) {
-        const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
-        const row = tb && (tb.closest('[data-nxt-toolbar]') || tb.parentElement);
-        if (row) multi = (await nxtTags.reveal(row)).some((t) => CONFIG.qcMultiTag.test(t));
-        log('Playoff tag on the script:', multi);
-      }
       // Script check – wait a moment for the editor to load its content
       let problem = 'Couldn\'t read the script';
       await waitFor(() => !(problem = checkScript(multi)), 3000);
