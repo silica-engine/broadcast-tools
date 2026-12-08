@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.6
+// @version      1.7
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -861,7 +861,7 @@ const nxtTags = (() => {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
       if (!qc) allowedKey = null;
-      const who = await othersCheck(qc, qc ? 1500 : 0);   // the clip is its own item – someone can be in it and not the script
+      const who = await othersCheck(qc, qc ? CONFIG.presenceWaitMs : 0);   // in the media itself – the TX Script isn't checked
       if (who !== 'go') return who === 'skip' ? 'skip' : undefined;
       // An update opened by hand: cut it to the bulletin length first, as the QC flow does
       if (!qc) for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
@@ -1172,11 +1172,6 @@ const nxtTags = (() => {
       }
       if (res !== true) return toast(`"${title}" didn't open – open it yourself, then press Ctrl+Option+C`, true);
       allowedKey = null;
-      // Someone else in it? Ask before touching anything (cutting, opening the clip, Edit Media)
-      status.busy('Checking who\'s in it');
-      const who = await othersCheck(true, CONFIG.presenceWaitMs);
-      if (who === 'skip') { skipToNext = true; return; }
-      if (who === 'stop') return;
 
       if (!isScript) {
         // Updates: the row is the media itself – no script to check, it opens straight into the editor
@@ -1184,6 +1179,11 @@ const nxtTags = (() => {
         if (!await waitFor(() => findTab(CONFIG.transcribeTab), CONFIG.openTimeoutMs)) {
           return toast('The media editor didn\'t open – press Ctrl+Option+C once it has', true);
         }
+        // Someone else in the media? Ask before cutting it. (TX Scripts are checked once their clip is open.)
+        status.busy('Checking who\'s in it');
+        const who = await othersCheck(true, CONFIG.presenceWaitMs);
+        if (who === 'skip') { skipToNext = true; return; }
+        if (who === 'stop') return;
         status.busy('Cutting to length');
         const cut = await cutToLength(title);
         if (cut) return toast(`⚠ ${cut}.\nNothing was captioned – fix it, then press Ctrl+Option+C.`, true, null, CONFIG.reportMs);
