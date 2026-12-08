@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.7
+// @version      1.8
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -1159,7 +1159,8 @@ const nxtTags = (() => {
         title = rowTitle(pick.row);
         const cells = pick.row.querySelectorAll('[class*="cell__ContentWrapper"]');
         const tags = norm(cells[cells.length - 1]?.textContent);
-        multi = CONFIG.qcMultiTag.test(tags);
+        // The tags column isn't always last (each person's list can show different columns), so look in the whole row
+        multi = CONFIG.qcMultiTag.test(tags) || CONFIG.qcMultiTag.test(norm(pick.row.textContent));
         // Media (update) only when the row has no TX Script icon anywhere AND carries the UPDATES tag –
         // the first icon in a row isn't always the type icon, so one signal alone misfired
         isScript = !!pick.row.querySelector(`[data-icon="${CONFIG.scriptIcon}"]`) || !CONFIG.updateTag.test(tags);
@@ -1190,6 +1191,13 @@ const nxtTags = (() => {
         ready = true;
       } else {
 
+      // The script's own tags too – the list may not show a tags column at all, or only as coloured dots
+      if (!multi) {
+        const tb = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible);
+        const row = tb && (tb.closest('[data-nxt-toolbar]') || tb.parentElement);
+        if (row) multi = (await nxtTags.reveal(row)).some((t) => CONFIG.qcMultiTag.test(t));
+        log('Playoff tag on the script:', multi);
+      }
       // Script check – wait a moment for the editor to load its content
       let problem = 'Couldn\'t read the script';
       await waitFor(() => !(problem = checkScript(multi)), 3000);
