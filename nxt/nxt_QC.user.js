@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.5
+// @version      1.6
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -16,6 +16,26 @@
 // ---- Tag names from an item's header, shared by every part below ----
 // On a wide screen the header shows tag chips with their names. On a narrow one it shows only coloured dots,
 // and the names appear in a popup on hover – reveal() hovers the dots once and remembers what the popup said.
+// The player's own "Toggle subtitles" (CC) button only switches the preview's subtitles on and off.
+// It shares the CC icon with Create Subtitles, so no part of this script may ever click it or send it keys.
+const NEVER_TOUCH = 'button[title^="Toggle subtitles" i], [data-icon="md-closed_caption"]:not([title^="Create Subtitles"] *)';
+// nxt's player reacts to plain letter keys (C toggles its subtitles). Our Ctrl+Option hotkeys are swallowed at the
+// window, before nxt can see them – keydown, keypress and keyup – so a hotkey never doubles as a player key.
+(() => {
+  const ours = new Set(['KeyC', 'KeyF', 'KeyN', 'KeyA', 'KeyD']);
+  const swallow = (e) => {
+    if (e.isTrusted && e.ctrlKey && e.altKey && !e.metaKey && ours.has(e.code)) e.stopImmediatePropagation();
+  };
+  // keyup/keypress only: keydown must still reach the script's own handlers below
+  document.defaultView.addEventListener('keyup', swallow, true);
+  document.defaultView.addEventListener('keypress', swallow, true);
+  document.defaultView.addEventListener('keydown', (e) => {
+    if (!(e.isTrusted && e.ctrlKey && e.altKey && !e.metaKey && ours.has(e.code))) return;
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('[class*="player__"]')) a.blur();   // a focused player would act on the letter
+  }, true);
+})();
+
 const nxtTags = (() => {
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const cache = new WeakMap();   // header element → { names, at }
@@ -251,6 +271,7 @@ const nxtTags = (() => {
   // ---- Synthetic mouse events ----
   function mouse(el, types, button = 0) {
     checkCancel();
+    if (el && el.closest && el.closest(NEVER_TOUCH)) { console.warn('[nxt-qc] Refused to touch the player\'s subtitle toggle', el); return; }
     const r = el.getBoundingClientRect();
     const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     for (const type of types) {
@@ -1526,6 +1547,7 @@ const nxtTags = (() => {
 
   function mouse(el, types, button = 0) {
     checkCancel();
+    if (el && el.closest && el.closest(NEVER_TOUCH)) { console.warn('[nxt-qc] Refused to touch the player\'s subtitle toggle', el); return; }
     const r = el.getBoundingClientRect();
     const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     for (const type of types) {
@@ -2215,7 +2237,8 @@ const nxtTags = (() => {
     }, true));
 
   function mouse(el, types, button = 0) {
-    const r = el.getBoundingClientRect();
+        if (el && el.closest && el.closest(NEVER_TOUCH)) { console.warn('[nxt-qc] Refused to touch the player\'s subtitle toggle', el); return; }
+const r = el.getBoundingClientRect();
     const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     for (const type of types) {
       const Ctor = type.startsWith('pointer') ? PointerEvent : MouseEvent;
