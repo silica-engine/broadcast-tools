@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.11
+// @version      1.12
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -140,7 +140,7 @@ const nxtTags = (() => {
       { title: /\bVSV\b/i, style: 'Journalist Speaking', otherSpeakers: 'News Story Talent 1' },
     ],
     timeoutMs: 8000,
-    stepDelayMs: 400,  // pause before and after each click so nxt can catch up – raise if it still trips
+    stepDelayMs: 300,  // pause before and after each click so nxt can catch up – raise if it still trips
     fixKey: 'KeyF',        // Ctrl+Option+F: run the corrections again on the subtitles that are open
     subtitlesWaitMs: 15000,  // after Create Subtitles, how long to wait for the lines to appear
     suggestFixes: false,   // offer a corrections.json line when you fix a word by hand (turned off)
