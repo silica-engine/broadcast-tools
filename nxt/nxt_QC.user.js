@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.12
+// @version      1.13
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -962,12 +962,15 @@ const nxtTags = (() => {
 
   // The last row Ctrl+Option+N opened – after an approval it's skipped even if it lingers in the list
   let lastOpenedKey = '';
+  // Rows approved with Ctrl+Option+D (row key → expiry): never picked again, even if the list is slow to drop them
+  const doneKeys = new Map();
   // Rows skipped with "Skip to next" (someone else was in them): row key → time the skip runs out. Cleared on reload.
   const skipped = new Map();
 
   // Always the top row (approved items drop out of the list), passing over the row that was just approved
   function pickTopRow(approved) {
     const rows = listRows();
+    for (const [k, until] of doneKeys) if (until < now()) doneKeys.delete(k);
     let skip = null;
     if (approved) {
       skip = rows.find((r) => lastOpenedKey && rowKey(r) === lastOpenedKey) ||
@@ -975,7 +978,8 @@ const nxtTags = (() => {
         (rows.filter((r) => rowHasText(r, approved)).length === 1 ? rows.find((r) => rowHasText(r, approved)) : null);
     }
     for (const [k, until] of skipped) if (until < now()) skipped.delete(k);
-    const left = rows.filter((r) => r !== skip);
+    // Approved items are never reopened, however long the list takes to drop them
+    const left = rows.filter((r) => r !== skip && !doneKeys.has(rowKey(r)));
     const row = left.find((r) => !skipped.has(rowKey(r)));
     return row ? { row } : { done: true, allSkipped: left.length > 0 };
   }
@@ -1178,7 +1182,7 @@ const nxtTags = (() => {
       // Let the approved item leave the list – but move on as soon as it has (it's skipped anyway if it lingers)
       if (approved) {
         status.busy('Waiting for the list to update');
-        const gone = () => !listRows().some((r) => (lastOpenedKey && rowKey(r) === lastOpenedKey) || isOpenRow(r));
+        const gone = () => !listRows().some((r) => doneKeys.has(rowKey(r)));
         if (!await waitFor(gone, 1000)) log('Approved row still listed – skipping it');
         await sleep(150);   // let the rows below shift up
       }
@@ -1260,8 +1264,17 @@ const nxtTags = (() => {
     if (ready && await createCaptions(true, true) === 'skip') return qcNext();
   }
 
+  // Ctrl+Option+D: before approving (which navigates away and clears the list's open flag), note which row
+  // is the item being approved – the row nxt flags as open, and the row QC last opened
+  let approvingKeys = [];
+  document.addEventListener('nxt-qc-approving', () => {
+    approvingKeys = [...new Set([...listRows().filter(isOpenRow).map(rowKey), lastOpenedKey].filter(Boolean))];
+    log('Approving rows', approvingKeys);
+  });
   // the QC script (Ctrl+Option+D) signals here once it has approved; it leaves the approved title on <html>
   document.addEventListener('nxt-qc-next', () => {
+    for (const k of approvingKeys) doneKeys.set(k, now() + 30 * 60000);
+    approvingKeys = [];
     const t = document.documentElement.dataset.nxtQcApproved || '';
     delete document.documentElement.dataset.nxtQcApproved;
     qcNext(t || null);
@@ -1893,6 +1906,7 @@ const nxtTags = (() => {
 
   async function approveAndNextRun(next) {
     const t0 = now();
+    if (next) document.dispatchEvent(new Event('nxt-qc-approving'));   // notes the open row before we leave it
     await nxtTags.reveal(assetToolbar());
     const tags = promotedTags() || [];
     if (tags.includes(CONFIG.publishTag) && !columnCount(CONFIG.fromColumn)) {
