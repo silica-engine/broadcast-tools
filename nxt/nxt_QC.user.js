@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.15
+// @version      1.16
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -991,7 +991,8 @@ const nxtTags = (() => {
   // thumbnail, or failing that everything the row shows
   const rowKey = (r) => {
     const img = r.querySelector('img[src]');
-    if (img) return img.getAttribute('src');
+    // The thumbnail's address can gain a different ?size/cache part between renders – only its path counts
+    if (img) return img.getAttribute('src').split(/[?#]/)[0];
     return rowCells(r).join('|');
   };
   const isOpenRow = (r) => r.getAttribute('data-open-in-editor') === 'true';
@@ -1212,7 +1213,7 @@ const nxtTags = (() => {
     start = now();
     busy = true;
     cancelled = false;
-    let ready = false, skipToNext = false;
+    let ready = false, skipToNext = false, reopened = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
       // Let the approved item leave the list – but move on as soon as it has (it's skipped anyway if it lingers)
@@ -1241,6 +1242,16 @@ const nxtTags = (() => {
       }
       if (res !== true) return toast('The next item didn\'t open – open it yourself, then press Ctrl+Option+C', true);
       title = qcTitle = openedTitle;
+      // Last line of defence: it opened the item that was just approved (same title, and no other row in the
+      // list carries that title, so it isn't a CEC/LGC twin). Close it, never pick it again, and move on.
+      if (approved && lastApprovedTitle && title === lastApprovedTitle &&
+          listRows().filter((r) => rowHasText(r, title)).length <= 1) {
+        log('Reopened the approved item – closing it and moving on');
+        if (lastOpenedKey) doneKeys.set(lastOpenedKey, now() + 30 * 60000);
+        await closeOpenItems();
+        reopened = true;
+        return;
+      }
       status.busy('Opening ' + title.slice(0, 40));
       // TX Script (a script editor shows) or media (it opens straight into the editor with TRANSCRIBE)?
       const kind = await waitFor(() => (scriptEvents().editors ? 'script' : findTab(CONFIG.transcribeTab) ? 'media' : null), CONFIG.openTimeoutMs);
@@ -1297,21 +1308,24 @@ const nxtTags = (() => {
       status.release();
     }
     if (skipToNext) return qcNext();
+    if (reopened) return qcNext();
     // QC always refreshes the media first, like Ctrl+Option+C. "Skip to next" comes back as 'skip'.
     if (ready && await createCaptions(true, true) === 'skip') return qcNext();
   }
 
   // Ctrl+Option+D: before approving (which navigates away and clears the list's open flag), note which row
   // is the item being approved – the row nxt flags as open, and the row QC last opened
-  let approvingKeys = [];
+  let approvingKeys = [], approvingTitle = '', lastApprovedTitle = '';
   document.addEventListener('nxt-qc-approving', () => {
     approvingKeys = [...new Set([...listRows().filter(isOpenRow).map(rowKey), lastOpenedKey].filter(Boolean))];
+    approvingTitle = qcTitle;
     log('Approving rows', approvingKeys);
   });
   // the QC script (Ctrl+Option+D) signals here once it has approved; it leaves the approved title on <html>
   document.addEventListener('nxt-qc-next', () => {
     for (const k of approvingKeys) doneKeys.set(k, now() + 30 * 60000);
     approvingKeys = [];
+    lastApprovedTitle = approvingTitle;
     const t = document.documentElement.dataset.nxtQcApproved || '';
     delete document.documentElement.dataset.nxtQcApproved;
     qcNext(t || null);
