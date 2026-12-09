@@ -418,7 +418,14 @@
     "Maule’s Creek": "Maules Creek",
     "Moles Creek": "Maules Creek",
     "Mole's Creek": "Maules Creek",
-    "Mole’s Creek": "Maules Creek"
+    "Mole’s Creek": "Maules Creek",
+    "Bejelsdorf": "Beyersdorf",
+    "Bejelsdorff": "Beyersdorf",
+    "Bejelstorf": "Beyersdorf",
+    "Bayelsdorf": "Beyersdorf",
+    "Beyelsdorf": "Beyersdorf",
+    "Belsdorf": "Beyersdorf",
+    "Belsdorff": "Beyersdorf"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
