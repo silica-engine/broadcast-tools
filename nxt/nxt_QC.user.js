@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.10
+// @version      1.11
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -150,7 +150,7 @@ const nxtTags = (() => {
     // Safeguards: ask before captioning when someone else is in the item, or it already has subtitles
     warnOtherUser: true,
     warnExisting: true,
-    presenceWaitMs: 2500,  // QC: how long to wait after opening for nxt to show who else is in the item
+    presenceWaitMs: 1500,  // QC: how long to wait after opening for nxt to show who else is in the item
     skipMinutes: 15,       // QC: an item skipped with "Skip to next" stays skipped this long (or until you reload)
     // QC flow: Ctrl+Option+N opens the top item in the open list (e.g. the QC bookmark) and captions it.
     // Ctrl+Option+D approves, then hands over to this.
@@ -565,9 +565,9 @@ const nxtTags = (() => {
       if (!btn) break;
       log('Closing', before);
       click(btn);
-      if (!await waitFor(() => headerTitles().join('|') !== before, 3000)) break;
+      if (!await waitFor(() => headerTitles().join('|') !== before, 2000)) break;
       closed++;
-      await settle();
+      await sleep(150);   // just long enough for the next header to settle
       if (!headerTitles().length) break;
     }
     return closed;
@@ -841,7 +841,7 @@ const nxtTags = (() => {
   // Someone else in the item? Asks before anything is changed. nxt fills in the presence avatars a moment
   // after an item opens, so waitMs gives them time to appear. Returns 'go', 'skip' (Skip to next: closed
   // and skipped) or 'stop' (closed in QC / left alone by hand). allowed: they already said "Caption anyway".
-  let allowedKey = null;
+  let allowedKey = null, checkedKey = null;
   async function othersCheck(qc, waitMs = 0) {
     if (!CONFIG.warnOtherUser) return 'go';
     const someone = otherUsers() || (waitMs && await waitFor(otherUsers, waitMs));
@@ -877,7 +877,8 @@ const nxtTags = (() => {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
       if (!qc) allowedKey = null;
-      const who = await othersCheck(qc, qc ? CONFIG.presenceWaitMs : 0);   // in the media itself – the TX Script isn't checked
+      // In the media itself – the TX Script isn't checked. An update was already checked (with the wait) on opening.
+      const who = await othersCheck(qc, qc && checkedKey !== lastOpenedKey ? CONFIG.presenceWaitMs : 0);
       if (who !== 'go') return who === 'skip' ? 'skip' : undefined;
       // An update opened by hand: cut it to the bulletin length first, as the QC flow does
       if (!qc) for (const tb of document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')) {
@@ -1174,7 +1175,13 @@ const nxtTags = (() => {
     let ready = false, skipToNext = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
-      if (approved) { status.busy('Waiting for the list to update'); await sleep(1000); }   // let the approved item leave the list
+      // Let the approved item leave the list – but move on as soon as it has (it's skipped anyway if it lingers)
+      if (approved) {
+        status.busy('Waiting for the list to update');
+        const gone = () => !listRows().some((r) => (lastOpenedKey && rowKey(r) === lastOpenedKey) || isOpenRow(r));
+        if (!await waitFor(gone, 1000)) log('Approved row still listed – skipping it');
+        await sleep(150);   // let the rows below shift up
+      }
       let title = '', multi = false, isScript = true, res = 'gone';
       for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
         const pick = pickTopRow(approved);
@@ -1217,6 +1224,7 @@ const nxtTags = (() => {
         // Someone else in the media? Ask before cutting it. (TX Scripts are checked once their clip is open.)
         status.busy('Checking who\'s in it');
         const who = await othersCheck(true, CONFIG.presenceWaitMs);
+        checkedKey = lastOpenedKey;
         if (who === 'skip') { skipToNext = true; return; }
         if (who === 'stop') return;
         status.busy('Cutting to length');
@@ -1899,7 +1907,7 @@ const nxtTags = (() => {
     if (!next) return;
     if (lastEsc > t0) return status.done('Approved – stopped there (Esc)');
     document.documentElement.dataset.nxtQcApproved = typeof title === 'string' ? title : '';
-    await rawSleep(600);   // let the approved ✓ show and the list catch up
+    await rawSleep(250);   // let the approved ✓ show (the next step waits for the list itself)
     if (lastEsc > t0) return status.done('Approved – stopped there (Esc)');
     document.dispatchEvent(new Event('nxt-qc-next'));
   }
