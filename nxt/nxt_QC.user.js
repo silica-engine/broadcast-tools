@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.13
+// @version      1.14
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -1182,6 +1182,7 @@ const nxtTags = (() => {
       // Let the approved item leave the list – but move on as soon as it has (it's skipped anyway if it lingers)
       if (approved) {
         status.busy('Waiting for the list to update');
+        await sleep(500);   // Alex: a fixed half-second here, on top of the checks below
         const gone = () => !listRows().some((r) => doneKeys.has(rowKey(r)));
         if (!await waitFor(gone, 1000)) log('Approved row still listed – skipping it');
         await sleep(150);   // let the rows below shift up
