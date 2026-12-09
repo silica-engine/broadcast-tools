@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.14
+// @version      1.15
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -733,6 +733,34 @@ const nxtTags = (() => {
     return false;
   }
 
+  // A phrase can be split over two captions ("McDonnell" | "Jones Stadium"). Join the pair with a
+  // break, fix only matches that cross it, then split back – the right words go to each caption.
+  const SPLIT = '\u2029';   // paragraph separator: counts as whitespace, never typed in a caption
+  function fixAcross(a, b, counts) {
+    if (!a.isConnected || !b.isConnected) return 0;
+    let text = a.value + SPLIT + b.value;
+    const changes = [];
+    for (const r of RULES) {
+      if (r.pattern || !/\s/.test(norm(r.wrong))) continue;
+      text = text.replace(r.re, (m, offset) => {
+        const cut = text.indexOf(SPLIT);
+        if (cut < offset || cut >= offset + m.length || m === r.right) return m;
+        const out = replaceKeepingBreaks(m, r.right);
+        if (!out.includes(SPLIT)) return m;   // words don't line up – can't tell which caption gets what
+        const key = `${norm(m)} → ${r.right}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+        changes.push(key);
+        return out;
+      });
+    }
+    const parts = text.split(SPLIT);
+    if (parts.length !== 2) return 0;
+    let n = 0;
+    if (parts[0] !== a.value) { setText(a, parts[0]); markFixed(a, changes); n++; }
+    if (parts[1] !== b.value) { setText(b, parts[1]); markFixed(b, changes); n++; }
+    return n;
+  }
+
   // The list scrolls; walk it top to bottom in case long clips only render the rows on screen
   function scrollerOf(el) {
     for (let e = el; e && e !== document.body; e = e.parentElement) {
@@ -749,8 +777,16 @@ const nxtTags = (() => {
     const startTop = sc ? sc.scrollTop : 0;
     const done = new WeakSet();
     const counts = new Map();
-    let changed = 0;
-    const pass = () => { for (const ta of lines()) if (!done.has(ta)) { done.add(ta); if (fixLine(ta, counts)) changed++; } };
+    let changed = 0, prev = null;
+    const pass = () => {
+      for (const ta of lines()) {
+        if (done.has(ta)) { prev = ta; continue; }
+        done.add(ta);
+        if (fixLine(ta, counts)) changed++;
+        if (prev) changed += fixAcross(prev, ta, counts);
+        prev = ta;
+      }
+    };
     if (sc) sc.scrollTop = 0;
     await sleep(100);
     pass();
