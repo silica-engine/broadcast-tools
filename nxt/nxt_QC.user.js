@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.16
+// @version      1.17
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -989,7 +989,21 @@ const nxtTags = (() => {
 
   // Rows can share a title (e.g. the CEC and LGC versions of one promo), so a row is identified by its
   // thumbnail, or failing that everything the row shows
+  // Best: the row's React key, which a virtualised list sets to the item's own id. It doesn't change when
+  // the item is edited or approved – unlike its thumbnail or its cells (modified time, tags).
+  const reactKey = (r) => {
+    try {
+      const el = r.wrappedJSObject || r;
+      const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+      for (let f = fk && el[fk], i = 0; f && i < 6; f = f.return, i++) {
+        if (typeof f.key === 'string' && f.key.length > 3 && !/^\d{1,3}$/.test(f.key)) return 'id:' + f.key;
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  };
   const rowKey = (r) => {
+    const id = reactKey(r);
+    if (id) return id;
     const img = r.querySelector('img[src]');
     // The thumbnail's address can gain a different ?size/cache part between renders – only its path counts
     if (img) return img.getAttribute('src').split(/[?#]/)[0];
@@ -1016,7 +1030,7 @@ const nxtTags = (() => {
     }
     for (const [k, until] of skipped) if (until < now()) skipped.delete(k);
     // Approved items are never reopened, however long the list takes to drop them
-    const left = rows.filter((r) => r !== skip && !doneKeys.has(rowKey(r)));
+    const left = rows.filter((r) => r !== skip && !doneKeys.has(rowKey(r)) && !(holdTitle && rowHasText(r, holdTitle)));
     const row = left.find((r) => !skipped.has(rowKey(r)));
     return row ? { row } : { done: true, allSkipped: left.length > 0 };
   }
@@ -1221,7 +1235,14 @@ const nxtTags = (() => {
         status.busy('Waiting for the list to update');
         await sleep(500);   // Alex: a fixed half-second here, on top of the checks below
         const gone = () => !listRows().some((r) => doneKeys.has(rowKey(r)));
-        if (!await waitFor(gone, 1000)) log('Approved row still listed – skipping it');
+        // Also by title: wait for the number of rows with the approved script's title to drop by one
+        // (a CEC/LGC twin with the same title stays and is fine to pick)
+        const titled = () => (lastApprovedTitle ? listRows().filter((r) => rowHasText(r, lastApprovedTitle)).length : 0);
+        const dropped = () => titled() < approvedTitleCount;
+        if (!await waitFor(() => gone() && (!approvedTitleCount || dropped()), 4000)) {
+          log('Approved row still listed – skipping it');
+          if (approvedTitleCount && !dropped()) holdTitle = lastApprovedTitle;   // can't tell it from a twin: skip that title
+        }
         await sleep(150);   // let the rows below shift up
       }
       let title = '', multi = false, isScript = true, res = 'gone';
@@ -1315,10 +1336,11 @@ const nxtTags = (() => {
 
   // Ctrl+Option+D: before approving (which navigates away and clears the list's open flag), note which row
   // is the item being approved – the row nxt flags as open, and the row QC last opened
-  let approvingKeys = [], approvingTitle = '', lastApprovedTitle = '';
+  let approvingKeys = [], approvingTitle = '', lastApprovedTitle = '', approvingTitleCount = 0, approvedTitleCount = 0, holdTitle = '';
   document.addEventListener('nxt-qc-approving', () => {
     approvingKeys = [...new Set([...listRows().filter(isOpenRow).map(rowKey), lastOpenedKey].filter(Boolean))];
     approvingTitle = qcTitle;
+    approvingTitleCount = qcTitle ? listRows().filter((r) => rowHasText(r, qcTitle)).length : 0;
     log('Approving rows', approvingKeys);
   });
   // the QC script (Ctrl+Option+D) signals here once it has approved; it leaves the approved title on <html>
@@ -1326,6 +1348,8 @@ const nxtTags = (() => {
     for (const k of approvingKeys) doneKeys.set(k, now() + 30 * 60000);
     approvingKeys = [];
     lastApprovedTitle = approvingTitle;
+    approvedTitleCount = approvingTitleCount;
+    holdTitle = '';
     const t = document.documentElement.dataset.nxtQcApproved || '';
     delete document.documentElement.dataset.nxtQcApproved;
     qcNext(t || null);
