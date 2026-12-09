@@ -382,7 +382,21 @@
     "Bendemere": "Bendemeer",
     "Bendemeir": "Bendemeer",
     "Bendamir": "Bendemeer",
-    "Bendameer": "Bendemeer"
+    "Bendameer": "Bendemeer",
+    "Quattanois": "Kouat Noi",
+    "Quattanoi": "Kouat Noi",
+    "Quatanoi": "Kouat Noi",
+    "Quatanois": "Kouat Noi",
+    "Quat Noi": "Kouat Noi",
+    "Quatt Noi": "Kouat Noi",
+    "Kwatanoi": "Kouat Noi",
+    "Kwat Noi": "Kouat Noi",
+    "Kouatnoi": "Kouat Noi",
+    "Kouat Noy": "Kouat Noi",
+    "Kuat Noi": "Kouat Noi",
+    "Kwot Noi": "Kouat Noi",
+    "Quot Noi": "Kouat Noi",
+    "Quattenoi": "Kouat Noi"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
