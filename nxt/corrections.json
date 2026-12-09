@@ -434,7 +434,15 @@
     "Forshore Park": "Foreshore Park",
     "Foreshaw Park": "Foreshore Park",
     "Fourshall Park": "Foreshore Park",
-    "Foreshall Park": "Foreshore Park"
+    "Foreshall Park": "Foreshore Park",
+    "Tagara": "Tuggerah",
+    "Taggara": "Tuggerah",
+    "Taggerah": "Tuggerah",
+    "Tagarah": "Tuggerah",
+    "Tugara": "Tuggerah",
+    "Tuggara": "Tuggerah",
+    "Tagera": "Tuggerah",
+    "Taggera": "Tuggerah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
