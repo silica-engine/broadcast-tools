@@ -407,7 +407,18 @@
     "Bierstorf": "Beyersdorf",
     "Bierstorff": "Beyersdorf",
     "Bairstorf": "Beyersdorf",
-    "Bairstorff": "Beyersdorf"
+    "Bairstorff": "Beyersdorf",
+    "Mool's Creek": "Maules Creek",
+    "Mool’s Creek": "Maules Creek",
+    "Mools Creek": "Maules Creek",
+    "Mauls Creek": "Maules Creek",
+    "Maul's Creek": "Maules Creek",
+    "Maul’s Creek": "Maules Creek",
+    "Maule's Creek": "Maules Creek",
+    "Maule’s Creek": "Maules Creek",
+    "Moles Creek": "Maules Creek",
+    "Mole's Creek": "Maules Creek",
+    "Mole’s Creek": "Maules Creek"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
