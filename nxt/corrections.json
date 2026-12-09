@@ -396,7 +396,18 @@
     "Kuat Noi": "Kouat Noi",
     "Kwot Noi": "Kouat Noi",
     "Quot Noi": "Kouat Noi",
-    "Quattenoi": "Kouat Noi"
+    "Quattenoi": "Kouat Noi",
+    "Beerstorf": "Beyersdorf",
+    "Beerstorff": "Beyersdorf",
+    "Beyerstorf": "Beyersdorf",
+    "Beyerstorff": "Beyersdorf",
+    "Bayerstorf": "Beyersdorf",
+    "Bayerstorff": "Beyersdorf",
+    "Biersdorph": "Beyersdorf",
+    "Bierstorf": "Beyersdorf",
+    "Bierstorff": "Beyersdorf",
+    "Bairstorf": "Beyersdorf",
+    "Bairstorff": "Beyersdorf"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
