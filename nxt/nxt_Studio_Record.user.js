@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      1.3
+// @version      1.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
-// @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For every recorded story in the studio sections, its storyboard (open in another window or tab) moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
+// @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For every story in the studio sections that has a STUDIO OUTPUT clip, its storyboard (open in another window or tab) moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -42,10 +42,11 @@
 
   // Flow (one press, two windows), for each recorded story in turn – all of them are checked before anything starts:
   //   GALLERY  (Ctrl+Option+R, no selection needed)
-  //     1. finds every played story in the virtual sections (not standbys / 1sBLACKs); reads its title + location tag
+  //     1. finds every story in the virtual sections (not standbys / 1sBLACKs / on air / up next); reads title + location tag
   //     2. asks the other nxt windows which one has this story's storyboard open – exactly one must answer
   //   STORYBOARD (that window, no key press needed)
-  //     3. checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
+  //     3. no STUDIO OUTPUT clip for the location = not recorded yet → skipped, nothing changes
+  //        checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
   //        TX asset not empty and showing that clip, nothing already sitting where the cards are going
   //     4. Script → COMPLETED EDITS, checks it landed; TX asset → FOR QC APPROVAL, checks it landed
   //   GALLERY
@@ -242,6 +243,9 @@
       if (found.error) return { error: found.error };
       loc = found.location;
     }
+    // Not recorded yet = no STUDIO OUTPUT clip for this location. Leave it alone (the gallery skips it).
+    const out = column(C.output);
+    if (out && hasStory(title, loc) && !withLoc(out, loc).length) return { notRecorded: true };
     const first = checkBoard(title, loc);
     if (first.error) return { error: first.error };
     status.busy(`Moving ${loc} cards`);
@@ -312,15 +316,13 @@
     return { story, segId: seg.dataset.segmentId, title, location: locs[0] };
   }
 
-  // A story has been recorded once the gallery has played it: its events show as completed (greyed out),
-  // and none is on air or up next
-  const played = (story) => {
-    const states = eventsOf(story).map((e) => e.dataset.galleryState || '');
-    return states.includes('completed') && !states.some((st) => /^(current|next)$/i.test(st));
-  };
+  // Stories on air or up next in the gallery are left alone
+  const liveNow = (story) => eventsOf(story).some((e) => /^(current|next)$/i.test(e.dataset.galleryState || ''));
 
-  // Every recorded story in the studio (virtual) sections, all checked before anything happens.
-  // Real rundowns pulled into the gallery are never looked at. Stories not played yet are left alone.
+  // Every candidate story in the studio (virtual) sections, all checked before anything happens.
+  // Real rundowns pulled into the gallery are never looked at. Whether a story has actually been recorded is
+  // decided on its storyboard (a STUDIO OUTPUT clip with its location tag) – the gallery's played/greyed
+  // state isn't reliable.
   // → { stories: [...] } or { error }
   function recordedStories() {
     const rds = rundowns();
@@ -331,13 +333,13 @@
       for (const story of seg.querySelectorAll(STORY)) {
         const title = storyTitle(story);
         if (isLocked(story) || CONFIG.standby.test(title) || CONFIG.black.test(title)) continue;
-        if (!played(story)) continue;
+        if (liveNow(story)) continue;
         const st = checkStory(story);
         if (st.error) return st;
         stories.push(st);
       }
     }
-    if (!stories.length) return { error: 'No recorded stories in the studio sections' };
+    if (!stories.length) return { error: 'No stories in the studio sections besides standbys' };
     // Two of the same story can't be told apart on the storyboard
     const keys = stories.map((st) => up(st.title));
     const dup = keys.find((k, i) => keys.indexOf(k) !== i);
@@ -441,6 +443,7 @@
       }
       send({ t: 'result', run: m.run, ...res });
       if (res.ok) status.done();
+      else if (res.notRecorded) status.release();
       else { status.release(); toast(res.error); }
     }
   };
@@ -464,7 +467,7 @@
     await sleep(CONFIG.findMs);
     stop();
     const wins = [...new Set(here)];
-    if (!wins.length) return { error: 'Open this story\'s storyboard in another window or tab first', nothingDone: true };
+    if (!wins.length) return { skipped: 'noBoard' };
     if (wins.length > 1) return { error: `⚠ This storyboard is open in ${wins.length} windows – close the extras`, nothingDone: true };
 
     const onEsc = () => send({ t: 'cancel', run });
@@ -473,6 +476,7 @@
     const res = await await_((m) => m.t === 'result' && m.run === run, CONFIG.boardRunMs);
     escHooks.delete(onEsc);
     if (!res) return { error: '⚠ No answer from the storyboard window – check it. Not removed from the gallery' };
+    if (res.notRecorded) return { skipped: 'notRecorded' };
     if (!res.ok) return { error: res.error + '\nNot removed from the gallery', nothingDone: !res.partial };
     checkCancel();
 
@@ -487,14 +491,15 @@
     if (picked.error) return toast(picked.error);
     const stories = picked.stories;
     busy = true; cancelled = false;
-    const done = [];
+    const done = [], noBoard = [];
     let current = null;
     // Says what finished, where it stopped and what wasn't started
     const report = (why) => {
-      const rest = stories.slice(done.length + 1);
+      const rest = stories.slice(stories.indexOf(current) + 1);
       const lines = [why];
       if (current) lines.unshift(`Stopped at: ${current.title}`);
       if (done.length) lines.push('Finished:\n' + done.map((t) => '• ' + t).join('\n'));
+      if (noBoard.length) lines.push('Skipped, storyboard not open:\n' + noBoard.map((t) => '• ' + t).join('\n'));
       if (rest.length) lines.push('Not started:\n' + rest.map((st) => '• ' + st.title).join('\n'));
       toast(lines.join('\n'));
     };
@@ -503,10 +508,16 @@
         current = stories[i];
         const res = await doStory(current, i + 1, stories.length);
         if (res.error) return stories.length > 1 ? report(res.error) : toast(`${res.error}\n• ${current.title}`);
-        done.push(current.title);
+        if (res.skipped === 'noBoard') noBoard.push(current.title);
+        else if (!res.skipped) done.push(current.title);
       }
       current = null;
-      status.done();
+      // Stories whose storyboard isn't open can't be checked for a recording, so say so
+      if (noBoard.length) {
+        return toast((done.length ? 'Finished:\n' + done.map((t) => '• ' + t).join('\n') + '\n' : '') +
+          'Skipped – open the storyboard in another window or tab, then press again:\n' + noBoard.map((t) => '• ' + t).join('\n'));
+      }
+      status.done(done.length ? '' : 'Nothing recorded yet');
     } catch (err) {
       if (err === CANCELLED) return stories.length > 1 ? report('Cancelled with Esc – check its storyboard') : toast('Cancelled – nothing removed from the gallery. Check the storyboard');
       console.error('[nxt-studio-record]', err);
