@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.18
+// @version      1.19
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -219,12 +219,32 @@ const nxtTags = (() => {
   const visible = (el) => el && el.isConnected && el.getClientRects().length > 0;
   const isTyping = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
+  // Pause while you're on another nxt tab. The item the run is working on is "anchored" (its header) each
+  // time a wait succeeds; the script's own clicks drop the anchor, as they may move to a new page. If the
+  // anchored header is still there but hidden, you've switched tabs: every wait holds (its timeout doesn't
+  // run down) and nothing is clicked until you switch back.
+  let anchor = null, pausedNote = false;
+  const visibleToolbar = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].find(visible) || null;
+  const awayFromItem = () => !!(busy && anchor && anchor.isConnected && !visible(anchor));
+  const holdIfAway = () => waitFor(() => true, 24 * 3600000);   // returns at once unless you're on another tab
   async function waitFor(fn, timeout = CONFIG.timeoutMs) {
-    const end = now() + timeout;
+    let end = now() + timeout;
     while (now() < end) {
       checkCancel();
+      if (awayFromItem()) {
+        if (!pausedNote) {
+          pausedNote = true;
+          const t = norm(anchor.querySelector('[class*="toolbar__Title"] textarea')?.value);
+          status.busy(`Paused – switch back to ${t ? '"' + t.slice(0, 40) + '"' : 'the item'} to carry on (Esc stops)`);
+        }
+        const t0 = now();
+        await new Promise((r) => setTimeout(r, 200));
+        end += now() - t0;
+        continue;
+      }
+      if (pausedNote) { pausedNote = false; status.busy('Carrying on'); }
       const v = fn();
-      if (v) return v;
+      if (v) { anchor = visibleToolbar() || anchor; return v; }
       await frame();
     }
     return null;
@@ -280,10 +300,11 @@ const nxtTags = (() => {
       el.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true, button, buttons: 0, ...pos }));
     }
   }
-  const click = (el) => mouse(el, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+  const click = (el) => { anchor = null; mouse(el, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']); };
 
   // Wait for an element, click it, give nxt a moment. Returns false (with a toast) if it never shows.
   async function step(label, find, timeout = CONFIG.timeoutMs) {
+    await holdIfAway();
     const el = await waitFor(find, timeout);
     if (!el) { toast(`Couldn't find ${label}`, true); return false; }
     await settle();   // element can appear before it's ready to respond
@@ -303,6 +324,7 @@ const nxtTags = (() => {
   // Tabs toggle: clicking the one that's already open collapses the panel.
   // If the CC button is showing, TRANSCRIBE is already open – leave it alone.
   async function openTranscribe() {
+    await holdIfAway();
     if (findCCButton()) { log('TRANSCRIBE already open'); return true; }
     return step('the TRANSCRIBE tab', () => findTab(CONFIG.transcribeTab));
   }
@@ -383,6 +405,7 @@ const nxtTags = (() => {
   }
 
   async function refreshMedia() {
+    await holdIfAway();
     // Edit Media opens a separate edit view (timeline, new URL). Leaving it with
     // "Exit to Media" returns to the media view, which refreshes the transcript.
     if (!await step('"Edit Media"', () => findButton(CONFIG.editLabel))) return false;
@@ -405,6 +428,7 @@ const nxtTags = (() => {
 
   // The player's Play button reads "Pause (Space)" while playing, so only click it when it says Play
   async function playMedia() {
+    await holdIfAway();
     const p = [...document.querySelectorAll('[class*="player__StyledRoot"]')].find(visible);
     const btn = p && [...p.querySelectorAll('button[title^="Play ("]')].find(visible);
     if (!btn) { log('No Play button (already playing?)'); return; }
@@ -440,6 +464,7 @@ const nxtTags = (() => {
 
   // Pick an option in a react-select (opens on mousedown on the control, picks on click)
   async function chooseOption(sel, name) {
+    await holdIfAway();
     if (norm(sel.textContent) === name) return true;
     mouse(sel.querySelector('[class*="select__StyledValueContainer"]') || sel, ['pointerdown', 'mousedown']);
     const findOpt = () => [...document.querySelectorAll('[role="option"], [id*="-option-"]')]
@@ -817,6 +842,7 @@ const nxtTags = (() => {
     start = now();
     busy = true;
     cancelled = false;
+    anchor = visibleToolbar();
     try {
       if (!lines().length) return toast('Open the SUBTITLES tab first', true);
       status.busy('Correcting');
@@ -909,6 +935,7 @@ const nxtTags = (() => {
     start = now();
     busy = true;
     cancelled = false;
+    anchor = visibleToolbar();
     try {
       notes = [];
       if (!findTab(CONFIG.transcribeTab)) return toast('Open a clip in the full editor first', true);
@@ -1177,6 +1204,7 @@ const nxtTags = (() => {
 
   // Returns null when done, or a message saying why it stopped
   async function cutToLength(title) {
+    await holdIfAway();
     const rule = CONFIG.updateLengths.find((r) => r.title.every((re) => re.test(title)));
     if (!rule) return `Couldn't tell which bulletin "${title}" is for, so its length wasn't set`;
     const want = rule.seconds * CONFIG.fps, tc = toTimecode(want);
@@ -1227,6 +1255,7 @@ const nxtTags = (() => {
     click(row);
     row = find();
     if (!row) return 'gone';
+    anchor = null;
     mouse(row, ['dblclick']);
     if (!await waitFor(() => opened() || !find(), CONFIG.openTimeoutMs)) return false;
     if (!opened()) return 'gone';
@@ -1240,6 +1269,7 @@ const nxtTags = (() => {
     start = now();
     busy = true;
     cancelled = false;
+    anchor = visibleToolbar();
     let ready = false, skipToNext = false, reopened = false;
     try {
       // If the row vanishes mid-open (the list refreshing), pick the top row again – once
