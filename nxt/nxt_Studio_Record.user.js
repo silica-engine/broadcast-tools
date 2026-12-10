@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After a studio recording: select the recorded story in the gallery and press Ctrl+Option+R (Ctrl+Alt+R on Windows). The storyboard open in your other window moves the Script to COMPLETE and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
@@ -169,6 +169,10 @@
       const already = txIn(col[k], loc);
       if (already.length) return { error: `⚠ ${C[k]} already has a ${loc} TX asset:\n${list(already)}` };
     }
+
+    // Across the whole storyboard there must be only one TX asset for this location
+    const allTx = columns().filter((c) => c !== col.output).flatMap((c) => txIn(c, loc));
+    if (allTx.length > 1) return { error: `⚠ ${allTx.length} ${loc} TX assets on this storyboard:\n${list(allTx)}` };
 
     // Studio output: exactly one clip for this location – a second one may be a bad take that could go to air
     const outputs = withLoc(col.output, loc);
