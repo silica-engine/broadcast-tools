@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      1.1
+// @version      1.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
-// @description  After a studio recording: select the recorded story in the gallery and press Ctrl+Option+R (Ctrl+Alt+R on Windows). The storyboard open in your other window moves the Script to COMPLETE and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
+// @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For every recorded story in the studio sections, its storyboard (open in another window or tab) moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -40,16 +40,18 @@
     debug: false,
   };
 
-  // Flow (one press, two windows):
-  //   GALLERY  (Ctrl+Option+R on the selected story)
-  //     1. checks the story sits in a virtual section and isn't a standby / 1sBLACK; reads its title + location tag
+  // Flow (one press, two windows), for each recorded story in turn – all of them are checked before anything starts:
+  //   GALLERY  (Ctrl+Option+R, no selection needed)
+  //     1. finds every played story in the virtual sections (not standbys / 1sBLACKs); reads its title + location tag
   //     2. asks the other nxt windows which one has this story's storyboard open – exactly one must answer
   //   STORYBOARD (that window, no key press needed)
   //     3. checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
   //        TX asset not empty and showing that clip, nothing already sitting where the cards are going
   //     4. Script → COMPLETED EDITS, checks it landed; TX asset → FOR QC APPROVAL, checks it landed
   //   GALLERY
-  //     5. only if both moves landed: re-checks the story, removes it from the rundown, checks it's gone
+  //     5. only if both moves landed: re-checks the story, selects it on its own, removes it from the rundown, checks it's gone
+  // Stories can be on the same storyboard (different location tags) or on different ones – each storyboard just
+  // has to be open in some window or tab. The run stops at the first problem and says what finished.
   // Anything unexpected → warn and stop. Esc in either window cancels (the gallery is never touched after an Esc).
   // Bad takes are never removed or moved – that stays with the operator.
 
@@ -284,38 +286,63 @@
   const isVirtual = (seg) => [...seg.querySelectorAll(STORY)].some(isStandby);
   const selectedIn = (root) => [...root.querySelectorAll('[data-selected]')].filter((e) => e.dataset.selected !== 'false' && visible(e));
 
-  // → { story, segId, title, location } or { error }
-  function selectedStory() {
-    const rds = rundowns();
-    if (rds.length !== 1) return { error: rds.length ? '⚠ More than one rundown on screen – nothing changed' : 'No gallery rundown on screen' };
-    const sel = selectedIn(rds[0]);
-    if (!sel.length) return { error: 'Select the recorded story in the gallery first' };
-    if (sel.length > 1) return { error: `⚠ ${sel.length} things selected in the gallery – select just the recorded story` };
-    const story = sel[0].parentElement;
-    if (!story || !story.matches(STORY) || story.firstElementChild !== sel[0]) {
-      if (sel[0].closest(EVENT)) return { error: 'A line inside a story is selected – select the story itself' };
-      return { error: 'A section header is selected – select the recorded story' };
-    }
+  // One story → { story, segId, title, location } or { error }
+  function checkStory(story) {
     const seg = story.closest(SEGMENT);
-    if (!seg) return { error: '⚠ Couldn\'t tell which section this story is in – nothing changed' };
+    if (!seg) return { error: '⚠ Couldn\'t tell which section a story is in – nothing changed' };
     const title = storyTitle(story);
-    if (!title) return { error: '⚠ Couldn\'t read the story\'s title – nothing changed' };
-    if (!isVirtual(seg)) return { error: '⚠ This story isn\'t in a studio section – it may be part of a real rundown. Nothing changed' };
-    if (isLocked(story) || CONFIG.standby.test(title)) return { error: 'That\'s a locked standby story – select the recorded story' };
+    if (!title) return { error: '⚠ Couldn\'t read a story\'s title – nothing changed' };
+    const named = (msg) => ({ error: `${msg}\n• ${title}` });
+    if (!isVirtual(seg)) return named('⚠ Not in a studio section – it may be part of a real rundown. Nothing changed');
+    if (isLocked(story) || CONFIG.standby.test(title)) return named('⚠ That\'s a locked standby story – nothing changed');
     const evs = eventsOf(story);
     if (CONFIG.black.test(title) || (evs.length && evs.every((e) => CONFIG.black.test(eventTitle(e))))) {
-      return { error: 'That\'s a 1sBLACK – select the recorded story' };
+      return named('⚠ That\'s a 1sBLACK – nothing changed');
     }
     const live = evs.filter((e) => /^(current|next)$/i.test(e.dataset.galleryState || ''));
-    if (live.length) return { error: `⚠ This story is ${live[0].dataset.galleryState === 'current' ? 'on air' : 'up next'} in the gallery – nothing changed` };
+    if (live.length) return named(`⚠ ${live[0].dataset.galleryState === 'current' ? 'On air' : 'Up next'} in the gallery – nothing changed`);
+    if (titlesIn(seg).filter((t) => t === title).length !== 1) return named('⚠ This title appears more than once in its section – nothing changed');
     // In a narrow gallery the tags collapse into colour dots with no names. Then the location comes from
     // the story's Script card on the storyboard instead (it's the same item, so it carries the same tags).
     const collapsed = !!story.firstElementChild.querySelector('[class*="promoted-tags__Box"][data-collapsed="true"]');
     const locs = locationsOf(tagsOf(story.firstElementChild));
     if (!locs.length && collapsed) return { story, segId: seg.dataset.segmentId, title, location: null };
-    if (!locs.length) return { error: `⚠ This story has no location tag (${CONFIG.locations.join(', ')}) – nothing changed` };
-    if (locs.length > 1) return { error: `⚠ This story has more than one location tag (${locs.join(', ')}) – nothing changed` };
+    if (!locs.length) return named(`⚠ No location tag (${CONFIG.locations.join(', ')}) – nothing changed`);
+    if (locs.length > 1) return named(`⚠ More than one location tag (${locs.join(', ')}) – nothing changed`);
     return { story, segId: seg.dataset.segmentId, title, location: locs[0] };
+  }
+
+  // A story has been recorded once the gallery has played it: its events show as completed (greyed out),
+  // and none is on air or up next
+  const played = (story) => {
+    const states = eventsOf(story).map((e) => e.dataset.galleryState || '');
+    return states.includes('completed') && !states.some((st) => /^(current|next)$/i.test(st));
+  };
+
+  // Every recorded story in the studio (virtual) sections, all checked before anything happens.
+  // Real rundowns pulled into the gallery are never looked at. Stories not played yet are left alone.
+  // → { stories: [...] } or { error }
+  function recordedStories() {
+    const rds = rundowns();
+    if (rds.length !== 1) return { error: rds.length ? '⚠ More than one rundown on screen – nothing changed' : 'No gallery rundown on screen' };
+    const stories = [];
+    for (const seg of rds[0].querySelectorAll(SEGMENT)) {
+      if (!isVirtual(seg)) continue;
+      for (const story of seg.querySelectorAll(STORY)) {
+        const title = storyTitle(story);
+        if (isLocked(story) || CONFIG.standby.test(title) || CONFIG.black.test(title)) continue;
+        if (!played(story)) continue;
+        const st = checkStory(story);
+        if (st.error) return st;
+        stories.push(st);
+      }
+    }
+    if (!stories.length) return { error: 'No recorded stories in the studio sections' };
+    // Two of the same story can't be told apart on the storyboard
+    const keys = stories.map((st) => up(st.title));
+    const dup = keys.find((k, i) => keys.indexOf(k) !== i);
+    if (dup) return { error: `⚠ "${dup}" is in the gallery twice – nothing changed` };
+    return { stories };
   }
 
   const segById = (id) => [...document.querySelectorAll(SEGMENT)].find((s) => s.dataset.segmentId === id) || null;
@@ -343,32 +370,41 @@
   const removeItems = () => [...document.querySelectorAll('[role="menuitem"], [class*="menu__StyledMenuItem"]')]
     .filter((e) => visible(e) && norm(e.textContent) === CONFIG.removeLabel);
 
-  // Removes the story from its virtual section, after checking nothing changed while the storyboard worked
+  // Removes one story from its virtual section, after checking nothing changed while the storyboard worked.
+  // It's selected on its own first, so the menu can only act on this one story.
   async function removeFromGallery(was) {
-    const now_ = selectedStory();
-    if (now_.error) { toast(`Cards moved, but the gallery changed: ${now_.error}\nRemove the story yourself`); return false; }
-    if (now_.story !== was.story || now_.title !== was.title || now_.segId !== was.segId) {
-      toast('Cards moved, but the gallery selection changed – remove the story yourself'); return false;
-    }
+    const fail = (msg) => { closeMenus(); return { error: `Cards moved, but ${msg} – remove it from the gallery yourself` }; };
+    if (!was.story.isConnected) return fail('the story re-drew in the gallery');
+    const st = checkStory(was.story);
+    if (st.error) return fail('the gallery changed: ' + st.error);
+    if (st.title !== was.title || st.segId !== was.segId) return fail('the gallery changed');
     const seg = segById(was.segId);
     const before = titlesIn(seg);
-    if (before.filter((t) => t === was.title).length !== 1) {
-      toast(`⚠ Cards moved, but "${was.title}" appears more than once in this section – remove it yourself`); return false;
+    const header = was.story.firstElementChild;
+    checkCancel();
+    if (selectedIn(rundowns()[0] || document).length !== 1 || header.dataset.selected === undefined || header.dataset.selected === 'false') {
+      click(header);
+      const only = await waitFor(() => {
+        const sel = selectedIn(rundowns()[0] || document);
+        return sel.length === 1 && sel[0] === header;
+      }, 1500);
+      if (!only) return fail('it couldn\'t be selected on its own');
     }
     checkCancel();
-    rightClick(was.story.firstElementChild);
+    rightClick(header);
     const items = await waitFor(() => { const m = removeItems(); return m.length ? m : null; }, 2000);
-    if (!items || items.length !== 1) { closeMenus(); toast('Cards moved, but "Remove from Rundown" wasn\'t found – remove the story yourself'); return false; }
+    if (!items || items.length !== 1) return fail('"Remove from Rundown" wasn\'t found');
+    if (selectedIn(rundowns()[0] || document).length !== 1) return fail('more than one item became selected');
     checkCancel();   // last chance
     click(items[0]);
     const gone = await waitFor(() => {
-      const s = segById(was.segId);
-      if (!s) return false;
-      const after = titlesIn(s);
-      return !after.includes(was.title) && after.length === before.length - 1 ? true : false;
+      const s2 = segById(was.segId);
+      if (!s2) return false;
+      const after = titlesIn(s2);
+      return !after.includes(was.title) && after.length === before.length - 1;
     }, 3000);
-    if (!gone) { closeMenus(); toast('⚠ Cards moved, but the story didn\'t leave the gallery – check it'); return false; }
-    return true;
+    if (!gone) { closeMenus(); return { error: '⚠ Cards moved, but the story didn\'t leave the gallery – check it' }; }
+    return { ok: true };
   }
 
   // =====================================================================
@@ -417,41 +453,62 @@
     });
   }
 
+  // One story: find its storyboard window → checks + moves there → remove from the gallery. → { ok } or { error }
+  async function doStory(story, n, total) {
+    const tag = total > 1 ? ` (${n}/${total})` : '';
+    status.busy('Checking storyboard' + tag);
+    const run = ME + ':' + Date.now() + ':' + n;
+    const here = [];
+    const stop = listen((m) => { if (m.t === 'here' && m.run === run) here.push(m.win); });
+    send({ t: 'find', run, title: story.title, location: story.location });
+    await sleep(CONFIG.findMs);
+    stop();
+    const wins = [...new Set(here)];
+    if (!wins.length) return { error: 'Open this story\'s storyboard in another window or tab first', nothingDone: true };
+    if (wins.length > 1) return { error: `⚠ This storyboard is open in ${wins.length} windows – close the extras`, nothingDone: true };
+
+    const onEsc = () => send({ t: 'cancel', run });
+    escHooks.add(onEsc);
+    send({ t: 'go', run, win: wins[0], title: story.title, location: story.location });
+    const res = await await_((m) => m.t === 'result' && m.run === run, CONFIG.boardRunMs);
+    escHooks.delete(onEsc);
+    if (!res) return { error: '⚠ No answer from the storyboard window – check it. Not removed from the gallery' };
+    if (!res.ok) return { error: res.error + '\nNot removed from the gallery', nothingDone: !res.partial };
+    checkCancel();
+
+    status.busy('Removing from gallery' + tag);
+    return removeFromGallery(story);
+  }
+
   async function runGallery() {
     if (busy) return;
     start = now();
-    const story = selectedStory();   // decided before anything changes
-    if (story.error) return toast(story.error);
+    const picked = recordedStories();   // all checked before anything changes
+    if (picked.error) return toast(picked.error);
+    const stories = picked.stories;
     busy = true; cancelled = false;
-    const run = ME + ':' + Date.now();
-    status.busy('Checking storyboard');
+    const done = [];
+    let current = null;
+    // Says what finished, where it stopped and what wasn't started
+    const report = (why) => {
+      const rest = stories.slice(done.length + 1);
+      const lines = [why];
+      if (current) lines.unshift(`Stopped at: ${current.title}`);
+      if (done.length) lines.push('Finished:\n' + done.map((t) => '• ' + t).join('\n'));
+      if (rest.length) lines.push('Not started:\n' + rest.map((st) => '• ' + st.title).join('\n'));
+      toast(lines.join('\n'));
+    };
     try {
-      // 2. Which window has this story's storyboard?
-      const here = [];
-      const stop = listen((m) => { if (m.t === 'here' && m.run === run) here.push(m.win); });
-      send({ t: 'find', run, title: story.title, location: story.location });
-      await sleep(CONFIG.findMs);
-      stop();
-      const wins = [...new Set(here)];
-      if (!wins.length) return toast(`Open this story's storyboard in your other window first – nothing changed\n• ${story.title}`);
-      if (wins.length > 1) return toast(`⚠ This storyboard is open in ${wins.length} windows – close the extras, nothing changed`);
-
-      // 3–4. Storyboard checks and moves (in the other window)
-      const onEsc = () => send({ t: 'cancel', run });
-      escHooks.add(onEsc);
-      send({ t: 'go', run, win: wins[0], title: story.title, location: story.location });
-      const res = await await_((m) => m.t === 'result' && m.run === run, CONFIG.boardRunMs);
-      escHooks.delete(onEsc);
-      if (!res) return toast('⚠ No answer from the storyboard window – check it. Nothing removed from the gallery');
-      if (!res.ok) return toast(res.error + '\nNothing removed from the gallery');
-      checkCancel();
-
-      // 5. Gallery removal
-      status.busy('Removing from gallery');
-      if (!await removeFromGallery(story)) return;   // removeFromGallery explains why
+      for (let i = 0; i < stories.length; i++) {
+        current = stories[i];
+        const res = await doStory(current, i + 1, stories.length);
+        if (res.error) return stories.length > 1 ? report(res.error) : toast(`${res.error}\n• ${current.title}`);
+        done.push(current.title);
+      }
+      current = null;
       status.done();
     } catch (err) {
-      if (err === CANCELLED) { send({ t: 'cancel', run }); return toast('Cancelled – nothing removed from the gallery. Check the storyboard'); }
+      if (err === CANCELLED) return stories.length > 1 ? report('Cancelled with Esc – check its storyboard') : toast('Cancelled – nothing removed from the gallery. Check the storyboard');
       console.error('[nxt-studio-record]', err);
       toast('Something went wrong – check the storyboard and gallery yourself');
     } finally {
@@ -477,8 +534,8 @@
     e.preventDefault();
     e.stopPropagation();
     if (isGallery() && isBoard()) return toast('⚠ Gallery and storyboard on one page – use separate windows');
-    if (isBoard()) return toast('Press this in the gallery, with the recorded story selected');
-    if (!isGallery()) return toast('Press this in the gallery, with the recorded story selected');
+    if (isBoard()) return toast('Press this in the gallery');
+    if (!isGallery()) return toast('Press this in the gallery');
     runGallery();
   }, true);
 
