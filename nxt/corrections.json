@@ -509,7 +509,24 @@
     "Tuncurri": "Tuncurry",
     "Tuncarry": "Tuncurry",
     "Toncurry": "Tuncurry",
-    "Tonkari": "Tuncurry"
+    "Tonkari": "Tuncurry",
+    "Yamber": "Yamba",
+    "Yambah": "Yamba",
+    "Yambar": "Yamba",
+    "Yammba": "Yamba",
+    "Yammber": "Yamba",
+    "Mwollomba": "Murwillumbah",
+    "Mwollombah": "Murwillumbah",
+    "Mwillumbah": "Murwillumbah",
+    "Mwillumba": "Murwillumbah",
+    "Mwullumbah": "Murwillumbah",
+    "Mwollumbah": "Murwillumbah",
+    "Murwollomba": "Murwillumbah",
+    "Murwollumbah": "Murwillumbah",
+    "Murwillumbar": "Murwillumbah",
+    "Merwillumbah": "Murwillumbah",
+    "Murwillimbah": "Murwillumbah",
+    "Murwilumbah": "Murwillumbah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
