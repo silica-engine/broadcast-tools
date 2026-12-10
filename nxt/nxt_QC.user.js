@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.17
+// @version      1.18
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
@@ -1036,10 +1036,24 @@ const nxtTags = (() => {
   }
 
   // Read the script (a Lexical editor) without touching it, and find its event blocks
+  // Only the opened item's own script: other panels (a rundown, a second script, a dashboard) can hold
+  // script editors too, and nested editors inside the script aren't separate scripts.
+  const lexOf = (el) => (el.wrappedJSObject || el).__lexicalEditor;
+  function scriptScope() {
+    const tbs = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].filter(visible);
+    const tb = tbs.find((t) => norm(t.querySelector('[class*="toolbar__Title"] textarea')?.value).replace(/^\*\s*/, '') === qcTitle) || tbs[0];
+    for (let a = tb; a && a !== document.body; a = a.parentElement) {
+      if ([...a.querySelectorAll('[contenteditable]')].some(lexOf)) return a;
+    }
+    return document;
+  }
+  function scriptEls() {
+    const scope = scriptScope();
+    const els = [...scope.querySelectorAll('[contenteditable]')].filter((el) => lexOf(el) && visible(el));
+    return els.filter((el) => !els.some((o) => o !== el && o.contains(el)));   // top-level editors only
+  }
   function scriptEvents() {
-    const editors = [...document.querySelectorAll('[contenteditable]')]
-      .map((el) => { const w = el.wrappedJSObject || el; return w.__lexicalEditor; })
-      .filter(Boolean);
+    const editors = [...new Set(scriptEls().map(lexOf))];
     const found = [];
     for (const ed of editors) {
       let root;
@@ -1061,7 +1075,7 @@ const nxtTags = (() => {
     const isClip = (e) => e.mixin === CONFIG.qcClipMixin && (!e.data || e.data.source === undefined);
     if (editors && events.length === 1 && isClip(events[0])) return null;
     if (multi && editors && events.length > 1 && isClip(events[0])) return null;
-    console.warn('[nxt-caption] Script not in the expected QC state', { editors, events });
+    console.warn('[nxt-caption] Script not in the expected QC state', { editors, events, scope: scriptScope() });
     if (!editors) return 'Couldn\'t read the script';
     if (!events.length) return 'This script has no clip in it';
     if (events.length > 1 && !multi) return `This script has ${events.length} clips in it – it should have one`;
@@ -1074,8 +1088,7 @@ const nxtTags = (() => {
   // It must belong to the FIRST clip, which checkScript() has confirmed is the TX clip:
   // either there's one button per clip (so the first button is the first clip's), or – when only the
   // hovered clip shows one – the single button sits in the same block as the first clip's player.
-  const scriptRoots = () => [...document.querySelectorAll('[contenteditable]')]
-    .filter((el) => (el.wrappedJSObject || el).__lexicalEditor);
+  const scriptRoots = () => scriptEls();
   const docOrder = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
   function fullEditorButtons() {
     const hits = new Set();
