@@ -556,7 +556,13 @@
     "Coff's Harbour": "Coffs Harbour",
     "Coff’s Harbour": "Coffs Harbour",
     "Coffes Harbour": "Coffs Harbour",
-    "Coffee Harbour": "Coffs Harbour"
+    "Coffee Harbour": "Coffs Harbour",
+    "Rulgulga": "Woolgoolga",
+    "Rulgoolga": "Woolgoolga",
+    "Rolgoolga": "Woolgoolga",
+    "Rulgolga": "Woolgoolga",
+    "Roolgoolga": "Woolgoolga",
+    "Rulgoga": "Woolgoolga"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
