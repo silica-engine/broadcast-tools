@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.21
+// @version      1.22
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
-// @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script in a new tab. Ctrl+Alt on Windows
+// @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
 // @match        *://nxt.winnetwork.local/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -1554,7 +1554,7 @@ const nxtTags = (() => {
     storyboardIcon: 'nxt-board',
     fromColumn: 'FOR QC APPROVAL',
     toColumn: 'APPROVED',
-    scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS) in a new nxt tab
+    scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS)
     scriptColumn: 'COMPLETED EDITS',
     locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT'],
     skipTags: ['SOT'],      // cards with these tags are never moved (and don't count as a second match)
@@ -1715,7 +1715,7 @@ const nxtTags = (() => {
 
   // ---- Ctrl+Option+T: open the script in a new nxt tab ----
   // Same route as approving: location tag → Used In → storyboard. There, the card with that tag in
-  // COMPLETED EDITS is the script; ⌘-click opens it in a new nxt tab, then this tab goes back to the item.
+  // COMPLETED EDITS is the script, and it's opened in this tab.
   async function openScriptTab() {
     if (busy) return;
     start = now();
@@ -1750,20 +1750,19 @@ const nxtTags = (() => {
           cards.map((c) => '• ' + cardTitle(c).slice(0, 70)).join('\n'), true);
       }
       const card = cards[0];
-      const hit = card.querySelector('[class*="header__TitleContainer"]') || card.querySelector('[data-nxt-board-item]') || card;
-      const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
-      const r = hit.getBoundingClientRect();
-      const o = { bubbles: true, cancelable: true, button: 0, clientX: r.left + 8, clientY: r.top + r.height / 2, metaKey: mac, ctrlKey: !mac };
-      log('Opening in a new tab:', cardTitle(card));
-      for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-        hit.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...o, pointerType: 'mouse' }) : new MouseEvent(t, o));
+      const name = cardTitle(card);
+      // Open it in this tab: the card's → (open) button if it has one, else a double-click on its title area
+      const before = location.href;
+      const opened = () => location.href !== before || toolbarTitle() === name;
+      const arrow = [...card.querySelectorAll('button')].find((b) => b.querySelector('[data-icon="md-chevron_right"]'));
+      const hit = card.querySelector('[class*="header__TitleContainer"]') || card;
+      log('Opening:', name, arrow ? '(→ button)' : '(double-click)');
+      if (arrow) click(arrow);
+      if (!arrow || !await waitFor(opened, 2500)) {
+        mouse(hit, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']);
+        if (!await waitFor(opened, 3000)) return toast(`Couldn't open "${name.slice(0, 50)}" – open it yourself from "${CONFIG.scriptColumn}"`, true);
       }
-      await sleep(400);
-      if (moved && location.href !== back) {
-        history.back();   // back to the item you were QC-ing
-        await waitFor(() => location.href === back, 3000);
-      }
-      status.done(`Opened ${cardTitle(card).slice(0, 40)} in a new tab`);
+      status.done(`Opened ${name.slice(0, 40)}`);
     } catch (err) {
       forget();
       if (err === CANCELLED) { status.done('Cancelled'); return; }
