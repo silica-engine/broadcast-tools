@@ -663,7 +663,13 @@
     "Moll's Creek coalmine": "Maules Creek coalmine",
     "Moll’s Creek coal": "Maules Creek coal",
     "Moll’s Creek mine": "Maules Creek mine",
-    "Moll’s Creek coalmine": "Maules Creek coalmine"
+    "Moll’s Creek coalmine": "Maules Creek coalmine",
+    "Brisbane Raw": "Brisbane Roar",
+    "Brisbane Roa": "Brisbane Roar",
+    "Brisbane Rohr": "Brisbane Roar",
+    "Brisbane Rore": "Brisbane Roar",
+    "Brisbane Ror": "Brisbane Roar",
+    "Brisbane Rawr": "Brisbane Roar"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
