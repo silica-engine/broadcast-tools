@@ -571,7 +571,8 @@
     "Tagarawong": "Tuggerawong",
     "Taggerawong": "Tuggerawong",
     "Tugra Wong": "Tuggerawong",
-    "Tuggera Wong": "Tuggerawong"
+    "Tuggera Wong": "Tuggerawong",
+    "Tuggerah Wong": "Tuggerawong"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
