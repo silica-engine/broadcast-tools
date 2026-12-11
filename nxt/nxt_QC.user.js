@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.23
+// @version      1.24
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -106,6 +106,7 @@ const nxtTags = (() => {
   // Loaded fresh on every page load, saved for offline use, and used from the saved copy if GitHub can't be reached.
   //   "corrections": { "wrong": "right" }   whole words only, any case; phrases can span a line break
   //   "patterns": [{ "match": "regex", "flags": "i", "replace": "right" }]   for anything fancier
+  //   "scoped": [{ "title": "regex", "corrections": {…}, "patterns": […] }]   only when the media title matches (any case)
   // Tip: when you fix a word by hand in a subtitle, the script offers a ready-to-paste line for the file.
   const CORRECTIONS_URL = 'https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/corrections.json';
   const CORRECTIONS_CACHE = 'corrections.json';
@@ -662,25 +663,44 @@ const nxtTags = (() => {
 
   // Whole-word, case-insensitive; spaces in a phrase match any whitespace (incl. a line break)
   let RULES = [];
-  function buildRules(data) {
+  let SCOPED = [];   // [{ title: RegExp, rules }] – used only on items whose title matches
+  let ACTIVE = [];   // RULES plus the scoped rules for the item being corrected
+  function makeRules(corrections, patterns) {
     const rules = [];
-    CORRECTIONS = (data && typeof data.corrections === 'object' && data.corrections) || {};
-    for (const [wrong, right] of Object.entries(CORRECTIONS)) {
+    for (const [wrong, right] of Object.entries(corrections || {})) {
       if (typeof right !== 'string' || !norm(wrong)) continue;
       rules.push({
         wrong, right,
         re: new RegExp(`(?<![\\p{L}\\p{N}])${norm(wrong).split(' ').map(escapeRe).join('\\s+')}(?![\\p{L}\\p{N}])`, 'giu'),
       });
     }
-    PATTERNS = Array.isArray(data && data.patterns) ? data.patterns : [];
-    for (const p of PATTERNS) {
+    for (const p of patterns || []) {
       try {
         const flags = [...new Set(((p.flags || 'i') + 'gu').split(''))].join('');
         rules.push({ wrong: p.match, right: p.replace, re: new RegExp(p.match, flags), pattern: true });
       } catch (e) { log('Bad pattern in corrections.json:', p && p.match, e.message); }
     }
-    RULES = rules;
-    return rules.length;
+    return rules;
+  }
+  function buildRules(data) {
+    CORRECTIONS = (data && typeof data.corrections === 'object' && data.corrections) || {};
+    PATTERNS = Array.isArray(data && data.patterns) ? data.patterns : [];
+    RULES = makeRules(CORRECTIONS, PATTERNS);
+    SCOPED = [];
+    for (const g of (Array.isArray(data && data.scoped) ? data.scoped : [])) {
+      try {
+        SCOPED.push({ title: new RegExp(g.title, 'iu'), rules: makeRules(g.corrections, Array.isArray(g.patterns) ? g.patterns : []) });
+      } catch (e) { log('Bad scoped title in corrections.json:', g && g.title, e.message); }
+    }
+    ACTIVE = RULES;
+    return RULES.length + SCOPED.reduce((n, g) => n + g.rules.length, 0);
+  }
+  // Scoped rules go first, so they win over a general rule for the same words
+  function activeRules() {
+    const title = mediaTitle();
+    const extra = SCOPED.filter((g) => title && g.title.test(title)).flatMap((g) => g.rules);
+    if (extra.length) log('Scoped corrections for', title, extra.map((r) => r.wrong));
+    return [...extra, ...RULES];
   }
 
   // Use the saved copy straight away, then fetch the latest (cache-busted, as GitHub caches raw files for ~5 min)
@@ -740,7 +760,7 @@ const nxtTags = (() => {
   function fixLine(ta, counts) {
     let text = ta.value;
     const changes = [];
-    for (const r of RULES) {
+    for (const r of ACTIVE) {
       text = text.replace(r.re, (m) => {
         if (m === r.right) return m;
         const key = `${norm(m)} → ${r.right}`;
@@ -765,7 +785,7 @@ const nxtTags = (() => {
     if (!a.isConnected || !b.isConnected) return 0;
     let text = a.value + SPLIT + b.value;
     const changes = [];
-    for (const r of RULES) {
+    for (const r of ACTIVE) {
       if (r.pattern || !/\s/.test(norm(r.wrong))) continue;
       text = text.replace(r.re, (m, offset) => {
         const cut = text.indexOf(SPLIT);
@@ -795,7 +815,8 @@ const nxtTags = (() => {
   }
 
   async function applyCorrections() {
-    if (!RULES.length) return null;
+    ACTIVE = activeRules();
+    if (!ACTIVE.length) return null;
     const first = lines()[0];
     if (!first) return null;
     const sc = scrollerOf(first);
@@ -981,7 +1002,7 @@ const nxtTags = (() => {
       if (!await step('"Create/Overwrite Subtitles" in the dialog', () => findDialogButtonAny(CONFIG.createLabels))) return;
 
       let res = null;
-      if (RULES.length) {
+      if (RULES.length || SCOPED.length) {
         status.busy('Waiting for subtitles');
         if (await waitForSubtitles()) res = await applyCorrections();
         else notes.push('Subtitles didn\'t appear in time – press Ctrl+Option+F to correct them once they do');
