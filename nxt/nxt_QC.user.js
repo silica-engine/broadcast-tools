@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.20
+// @version      1.21
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script in a new tab. Ctrl+Alt on Windows
@@ -1741,10 +1741,12 @@ const nxtTags = (() => {
       if (!target || !target.location) return toast('Open the item you\'re QC-ing and press Ctrl+Option+T there', true);
       const n = columnCount(CONFIG.scriptColumn);
       if (n !== 1) return toast(n ? `⚠ ${n} "${CONFIG.scriptColumn}" columns on screen – open just the one storyboard` : `No "${CONFIG.scriptColumn}" column on this storyboard`, true);
-      const cards = matching(findColumn(CONFIG.scriptColumn), target.location);
-      if (!cards.length) return toast(`⚠ No card tagged ${target.location} in "${CONFIG.scriptColumn}"`, true);
+      // Scripts only – the column can also hold the media item with the same title and tag
+      const isScriptCard = (c) => !!c.querySelector('[data-script-thumbnail], [data-icon="lu-text"]');
+      const cards = matching(findColumn(CONFIG.scriptColumn), target.location).filter(isScriptCard);
+      if (!cards.length) return toast(`⚠ No script tagged ${target.location} in "${CONFIG.scriptColumn}"`, true);
       if (cards.length > 1) {
-        return toast(`⚠ ${cards.length} cards tagged ${target.location} in "${CONFIG.scriptColumn}" – open the right one yourself:\n` +
+        return toast(`⚠ ${cards.length} scripts tagged ${target.location} in "${CONFIG.scriptColumn}" – open the right one yourself:\n` +
           cards.map((c) => '• ' + cardTitle(c).slice(0, 70)).join('\n'), true);
       }
       const card = cards[0];
