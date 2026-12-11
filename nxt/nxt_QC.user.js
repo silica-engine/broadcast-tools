@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.19
+// @version      1.20
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
-// @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on. Ctrl+Alt on Windows
+// @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script in a new tab. Ctrl+Alt on Windows
 // @match        *://nxt.winnetwork.local/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
@@ -22,7 +22,7 @@ const NEVER_TOUCH = 'button[title^="Toggle subtitles" i], [data-icon="md-closed_
 // nxt's player reacts to plain letter keys (C toggles its subtitles). Our Ctrl+Option hotkeys are swallowed at the
 // window, before nxt can see them – keydown, keypress and keyup – so a hotkey never doubles as a player key.
 (() => {
-  const ours = new Set(['KeyC', 'KeyF', 'KeyN', 'KeyA', 'KeyD']);
+  const ours = new Set(['KeyC', 'KeyF', 'KeyN', 'KeyA', 'KeyD', 'KeyT']);
   const swallow = (e) => {
     if (e.isTrusted && e.ctrlKey && e.altKey && !e.metaKey && ours.has(e.code)) e.stopImmediatePropagation();
   };
@@ -1554,6 +1554,8 @@ const nxtTags = (() => {
     storyboardIcon: 'nxt-board',
     fromColumn: 'FOR QC APPROVAL',
     toColumn: 'APPROVED',
+    scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS) in a new nxt tab
+    scriptColumn: 'COMPLETED EDITS',
     locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT'],
     skipTags: ['SOT'],      // cards with these tags are never moved (and don't count as a second match)
     rememberMs: 60000,      // a noted asset is only used on the storyboard for this long (then press from the asset again)
@@ -1709,6 +1711,67 @@ const nxtTags = (() => {
         cards.map((c) => '• ' + cardTitle(c).slice(0, 70)).join('\n') };
     }
     return { card: cards[0] };
+  }
+
+  // ---- Ctrl+Option+T: open the script in a new nxt tab ----
+  // Same route as approving: location tag → Used In → storyboard. There, the card with that tag in
+  // COMPLETED EDITS is the script; ⌘-click opens it in a new nxt tab, then this tab goes back to the item.
+  async function openScriptTab() {
+    if (busy) return;
+    start = now();
+    busy = true;
+    cancelled = false;
+    status.busy('Finding the script');
+    const back = location.href;
+    let moved = false;
+    try {
+      if (!columnCount(CONFIG.scriptColumn) || assetToolbar()) {
+        await nxtTags.reveal(assetToolbar());
+        const target = currentTarget();
+        if (target.error) return toast(target.error, true);
+        if (!target.location) return toast(`⚠ This item has no location tag (${CONFIG.locations.join(', ')})`, true);
+        remember(target);
+        if (target.closer && !await backToScript(target.title)) return;
+        if (!columnCount(CONFIG.scriptColumn)) {
+          if (!await goToStoryboard()) return;
+          moved = true;
+        }
+      }
+      const target = recall() || currentTarget();
+      if (!target || !target.location) return toast('Open the item you\'re QC-ing and press Ctrl+Option+T there', true);
+      const n = columnCount(CONFIG.scriptColumn);
+      if (n !== 1) return toast(n ? `⚠ ${n} "${CONFIG.scriptColumn}" columns on screen – open just the one storyboard` : `No "${CONFIG.scriptColumn}" column on this storyboard`, true);
+      const cards = matching(findColumn(CONFIG.scriptColumn), target.location);
+      if (!cards.length) return toast(`⚠ No card tagged ${target.location} in "${CONFIG.scriptColumn}"`, true);
+      if (cards.length > 1) {
+        return toast(`⚠ ${cards.length} cards tagged ${target.location} in "${CONFIG.scriptColumn}" – open the right one yourself:\n` +
+          cards.map((c) => '• ' + cardTitle(c).slice(0, 70)).join('\n'), true);
+      }
+      const card = cards[0];
+      const hit = card.querySelector('[class*="header__TitleContainer"]') || card.querySelector('[data-nxt-board-item]') || card;
+      const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+      const r = hit.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, button: 0, clientX: r.left + 8, clientY: r.top + r.height / 2, metaKey: mac, ctrlKey: !mac };
+      log('Opening in a new tab:', cardTitle(card));
+      for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        hit.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...o, pointerType: 'mouse' }) : new MouseEvent(t, o));
+      }
+      await sleep(400);
+      if (moved && location.href !== back) {
+        history.back();   // back to the item you were QC-ing
+        await waitFor(() => location.href === back, 3000);
+      }
+      status.done(`Opened ${cardTitle(card).slice(0, 40)} in a new tab`);
+    } catch (err) {
+      forget();
+      if (err === CANCELLED) { status.done('Cancelled'); return; }
+      console.error('[nxt-qc]', err);
+      closeMenus();
+      toast('Something went wrong finding the script', true);
+    } finally {
+      busy = false;
+      status.release();
+    }
   }
 
   // ---- Synthetic events ----
@@ -2058,6 +2121,12 @@ const nxtTags = (() => {
       e.preventDefault();
       e.stopPropagation();
       return approveAndNext();
+    }
+    if (e.code === CONFIG.scriptKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
+        !e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return openScriptTab();
     }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.shiftKey !== CONFIG.shift || e.metaKey !== CONFIG.meta) return;
