@@ -572,7 +572,21 @@
     "Taggerawong": "Tuggerawong",
     "Tugra Wong": "Tuggerawong",
     "Tuggera Wong": "Tuggerawong",
-    "Tuggerah Wong": "Tuggerawong"
+    "Tuggerah Wong": "Tuggerawong",
+    "Narnaglen": "Nana Glen",
+    "Narna Glen": "Nana Glen",
+    "Nanaglen": "Nana Glen",
+    "Nana-Glen": "Nana Glen",
+    "Narner Glen": "Nana Glen",
+    "Nanner Glen": "Nana Glen",
+    "Narnah Glen": "Nana Glen",
+    "Corindy Beach": "Corindi Beach",
+    "Corrindy Beach": "Corindi Beach",
+    "Corrindi Beach": "Corindi Beach",
+    "Karindi Beach": "Corindi Beach",
+    "Corindee Beach": "Corindi Beach",
+    "Corindie Beach": "Corindi Beach",
+    "Quirindi Beach": "Corindi Beach"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
