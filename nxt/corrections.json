@@ -606,6 +606,7 @@
     "Montanah, Clair": "Montanna Clare"
   },
   "patterns": [
-    { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
+    { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
+    { "match": "(?<![\\p{L}\\p{N}])([Tt]ime\\s+for\\s+)Sport(\\s+)Now(?![\\p{L}\\p{N}])", "flags": "u", "replace": "$1sport$2now" }
   ]
 }
