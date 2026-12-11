@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.22
+// @version      1.23
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -1751,17 +1751,15 @@ const nxtTags = (() => {
       }
       const card = cards[0];
       const name = cardTitle(card);
-      // Open it in this tab: the card's → (open) button if it has one, else a double-click on its title area
+      // Open it in this tab the way you would: double-click the card's header – on its icon, away from the
+      // tags (they open the tag editor) and the collapse arrow (it only folds the card)
       const before = location.href;
       const opened = () => location.href !== before || toolbarTitle() === name;
-      const arrow = [...card.querySelectorAll('button')].find((b) => b.querySelector('[data-icon="md-chevron_right"]'));
-      const hit = card.querySelector('[class*="header__TitleContainer"]') || card;
-      log('Opening:', name, arrow ? '(→ button)' : '(double-click)');
-      if (arrow) click(arrow);
-      if (!arrow || !await waitFor(opened, 2500)) {
-        mouse(hit, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']);
-        if (!await waitFor(opened, 3000)) return toast(`Couldn't open "${name.slice(0, 50)}" – open it yourself from "${CONFIG.scriptColumn}"`, true);
-      }
+      const hit = card.querySelector('[class*="header__IconContainer"]') || card.querySelector('[class*="header__TitleContainer"]');
+      if (!hit) return toast(`Couldn't find the header of "${name.slice(0, 50)}" – open it yourself`, true);
+      log('Opening:', name);
+      mouse(hit, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']);
+      if (!await waitFor(opened, 4000)) return toast(`Couldn't open "${name.slice(0, 50)}" – open it yourself from "${CONFIG.scriptColumn}"`, true);
       status.done(`Opened ${name.slice(0, 40)}`);
     } catch (err) {
       forget();
