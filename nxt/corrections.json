@@ -536,7 +536,16 @@
     "Wambrol": "Wamberal",
     "Womboreal": "Wamberal",
     "Wamborral": "Wamberal",
-    "Warmbrol": "Wamberal"
+    "Warmbrol": "Wamberal",
+    "Wilgogah": "Woolgoolga",
+    "Wilgoga": "Woolgoolga",
+    "Wilgoolga": "Woolgoolga",
+    "Woolgoga": "Woolgoolga",
+    "Woolgogah": "Woolgoolga",
+    "Wolgoolga": "Woolgoolga",
+    "Wool Goolga": "Woolgoolga",
+    "Wilgulga": "Woolgoolga",
+    "Woolgolga": "Woolgoolga"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
