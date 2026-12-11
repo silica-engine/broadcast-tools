@@ -620,7 +620,15 @@
     "Sianna Laing": "Sienna Laing",
     "Sianna Layng": "Sienna Laing",
     "Sianna Lain": "Sienna Laing",
-    "Sianna Lane": "Sienna Laing"
+    "Sianna Lane": "Sienna Laing",
+    "Inveral": "Inverell",
+    "Inverel": "Inverell",
+    "Inverall": "Inverell",
+    "Inverrell": "Inverell",
+    "Inveryl": "Inverell",
+    "Inverelle": "Inverell",
+    "Invarell": "Inverell",
+    "Inner Rel": "Inverell"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
