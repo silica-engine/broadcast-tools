@@ -669,7 +669,19 @@
     "Brisbane Rohr": "Brisbane Roar",
     "Brisbane Rore": "Brisbane Roar",
     "Brisbane Ror": "Brisbane Roar",
-    "Brisbane Rawr": "Brisbane Roar"
+    "Brisbane Rawr": "Brisbane Roar",
+    "Moorwoolambar": "Murwillumbah",
+    "Moorwoolamba": "Murwillumbah",
+    "Moorwoolambah": "Murwillumbah",
+    "Moorwollambar": "Murwillumbah",
+    "Moorwillambar": "Murwillumbah",
+    "Murwoolambar": "Murwillumbah",
+    "Murwoolamba": "Murwillumbah",
+    "Murwoolambah": "Murwillumbah",
+    "Moorwoolumbar": "Murwillumbah",
+    "Moorwoolumbah": "Murwillumbah",
+    "Murwillambah": "Murwillumbah",
+    "Murwillamba": "Murwillumbah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
