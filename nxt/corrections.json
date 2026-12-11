@@ -528,7 +528,15 @@
     "Murwillimbah": "Murwillumbah",
     "Murwilumbah": "Murwillumbah",
     "New Castle": "Newcastle",
-    "New-Castle": "Newcastle"
+    "New-Castle": "Newcastle",
+    "Warmboreal": "Wamberal",
+    "Warmberal": "Wamberal",
+    "Warmboral": "Wamberal",
+    "Wamboreal": "Wamberal",
+    "Wambrol": "Wamberal",
+    "Womboreal": "Wamberal",
+    "Wamborral": "Wamberal",
+    "Warmbrol": "Wamberal"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
