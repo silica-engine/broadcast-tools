@@ -586,7 +586,24 @@
     "Karindi Beach": "Corindi Beach",
     "Corindee Beach": "Corindi Beach",
     "Corindie Beach": "Corindi Beach",
-    "Quirindi Beach": "Corindi Beach"
+    "Quirindi Beach": "Corindi Beach",
+    "Montana Claire": "Montanna Clare",
+    "Montana Clare": "Montanna Clare",
+    "Montana Clair": "Montanna Clare",
+    "Montana, Claire": "Montanna Clare",
+    "Montana, Clare": "Montanna Clare",
+    "Montana, Clair": "Montanna Clare",
+    "Montanna Claire": "Montanna Clare",
+    "Montanna Clair": "Montanna Clare",
+    "Montanna, Claire": "Montanna Clare",
+    "Montanna, Clare": "Montanna Clare",
+    "Montanna, Clair": "Montanna Clare",
+    "Montanah Claire": "Montanna Clare",
+    "Montanah Clare": "Montanna Clare",
+    "Montanah Clair": "Montanna Clare",
+    "Montanah, Claire": "Montanna Clare",
+    "Montanah, Clare": "Montanna Clare",
+    "Montanah, Clair": "Montanna Clare"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" }
