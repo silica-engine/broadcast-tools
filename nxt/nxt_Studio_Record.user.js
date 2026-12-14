@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      2.1
+// @version      2.2
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
@@ -101,7 +101,7 @@
   // =====================================================================
   // STORYBOARD
   // =====================================================================
-  const columns = () => [...document.querySelectorAll('[class*="pipeline__StyledPipeline"][draggable]')];
+  const columns = () => [...document.querySelectorAll('[class*="pipeline__StyledPipeline"][draggable]')].filter(visible);
   function columnName(col) {
     const h = col.querySelector('[class*="pipeline__StyledPipelineHeader"]');
     if (!h) return '';
@@ -552,9 +552,9 @@
     const before = location.href;
     await press(boards[0], 'Enter');
     if (!await waitFor(() => location.href !== before, 3000)) { closeMenus(); return { error: 'Storyboard didn\'t open – try again' }; }
-    // Wait for its columns to render
-    if (!await waitFor(() => Object.values(C).every((name) => columnsNamed(name).length), CONFIG.boardTimeoutMs)) {
-      return { error: '⚠ The storyboard didn\'t finish loading (or is missing a column)' };
+    // Wait for its columns to render with this story's Script on it (an older board may still be on screen briefly)
+    if (!await waitFor(() => Object.values(C).every((name) => columnsNamed(name).length) && hasStory(was.title, was.location), CONFIG.boardTimeoutMs)) {
+      return { error: '⚠ The storyboard didn\'t finish loading, is missing a column, or doesn\'t hold this story\'s Script' };
     }
     await sleep(300);   // let the cards settle
     return { ok: true };
@@ -563,7 +563,7 @@
   // Storyboard → back to the gallery we started on
   async function backToGallery(galleryUrl) {
     if (location.href !== galleryUrl) history.back();
-    const ok = await waitFor(() => location.href === galleryUrl && isGallery() && !isBoard(), CONFIG.boardTimeoutMs);
+    const ok = await waitFor(() => location.href === galleryUrl && isGallery(), CONFIG.boardTimeoutMs);
     if (ok) await sleep(300);
     return !!ok;
   }
@@ -665,7 +665,7 @@
     e.preventDefault();
     e.stopPropagation();
     if (busy) return;
-    if (!isGallery() || isBoard()) return toast('Press this in the gallery');
+    if (!isGallery()) return toast(rundowns().length ? '⚠ This rundown isn\'t a gallery – press this in the studio gallery' : 'Press this in the gallery');
     runGallery();
   }, true);
 
