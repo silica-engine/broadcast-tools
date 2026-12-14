@@ -741,7 +741,19 @@
     "Werran Aboriginal": "Werin Aboriginal",
     "Wirin Aboriginal": "Werin Aboriginal",
     "Weren Aboriginal": "Werin Aboriginal",
-    "Werrin Aboriginal": "Werin Aboriginal"
+    "Werrin Aboriginal": "Werin Aboriginal",
+    "Mawoolambar": "Murwillumbah",
+    "Mawoolamba": "Murwillumbah",
+    "Mawoolambah": "Murwillumbah",
+    "Mawollambar": "Murwillumbah",
+    "Mawillumbah": "Murwillumbah",
+    "Mawoolumbah": "Murwillumbah",
+    "Mawoolumbar": "Murwillumbah",
+    "Tapulum": "Tabulam",
+    "Tabulum": "Tabulam",
+    "Tapulam": "Tabulam",
+    "Tabbulam": "Tabulam",
+    "Tabalum": "Tabulam"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
