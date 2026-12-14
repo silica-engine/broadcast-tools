@@ -689,7 +689,16 @@
     "Ereering": "Eraring",
     "Eroring": "Eraring",
     "Arering": "Eraring",
-    "Eraaring": "Eraring"
+    "Eraaring": "Eraring",
+    "Kawarik": "Kiwarrak",
+    "Kawarrak": "Kiwarrak",
+    "Kawarrik": "Kiwarrak",
+    "Kiwarik": "Kiwarrak",
+    "Kiwarak": "Kiwarrak",
+    "Kiwarrik": "Kiwarrak",
+    "Kewarrak": "Kiwarrak",
+    "Kawarak": "Kiwarrak",
+    "Kiwarack": "Kiwarrak"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
