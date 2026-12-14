@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      1.4
+// @version      1.5
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For every story in the studio sections that has a STUDIO OUTPUT clip, its storyboard (open in another window or tab) moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
@@ -19,7 +19,8 @@
     alt: true, ctrl: true, shift: false, meta: false,   // Ctrl+Option+R (alt = Option on Mac)
     locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT'],
     skipTags: ['SOT'],                  // never moved, never counted
-    txTypeTags: ['INTRO', 'STUDIO'],    // a TX asset carries one of these; the Script carries none
+    txTypeTags: ['INTRO', 'STUDIO'],
+    scriptIcon: 'lu-text',              // icon by a Script's / TX asset's title on its card    // a TX asset carries one of these; the Script carries none
     emptyTxLabel: 'TX MEDIA - STUDIO',  // what an empty TX asset shows instead of the studio output's name
     // Storyboard column names (the header names, not the label card at the top of each column)
     columns: {
@@ -118,9 +119,13 @@
   const cardsIn = (col) => [...col.querySelectorAll('[data-nxt-board-item-container]')];
   const skip = (card) => CONFIG.skipTags.some((t) => tagsOf(card).includes(t));
   const withLoc = (col, loc) => cardsIn(col).filter((c) => !skip(c) && tagsOf(c).includes(loc));
+  // Scripts and TX assets both show the text icon (lu-text) by their title; clips show a video icon.
+  // A clip of the same story can sit in COMPLETED EDITS with the location tag, so it must not count as a Script.
+  const cardIcon = (card) => card.querySelector('[class*="header__IconContainer"] svg[data-icon]')?.getAttribute('data-icon') || '';
+  const isText = (card) => cardIcon(card) === CONFIG.scriptIcon;
   const isTx = (card) => CONFIG.txTypeTags.some((t) => tagsOf(card).includes(t));
-  const scriptsIn = (col, loc) => withLoc(col, loc).filter((c) => !isTx(c));
-  const txIn = (col, loc) => withLoc(col, loc).filter(isTx);
+  const scriptsIn = (col, loc) => withLoc(col, loc).filter((c) => isText(c) && !isTx(c));
+  const txIn = (col, loc) => withLoc(col, loc).filter((c) => isText(c) && isTx(c));
   // The TX asset's thumbnail shows its clip event: the studio output's name, or "TX Media - Studio" when empty
   const txLabels = (card) => [...card.querySelectorAll('[class*="ThumbnailEventLabel"]')].map((e) => norm(e.textContent));
   const list = (cards) => cards.map((c) => '• ' + titleOf(c).slice(0, 70)).join('\n');
@@ -128,7 +133,7 @@
   // Does this storyboard hold the story? (its Script, by exact title, with the location tag)
   function hasStory(title, loc) {
     if (!isBoard()) return false;
-    return columns().some((col) => cardsIn(col).some((c) => !skip(c) && !isTx(c) && up(titleOf(c)) === up(title) &&
+    return columns().some((col) => cardsIn(col).some((c) => !skip(c) && isText(c) && !isTx(c) && up(titleOf(c)) === up(title) &&
       (!loc || tagsOf(c).includes(loc))));
   }
 
@@ -136,7 +141,7 @@
   function locationFromBoard(title) {
     const col = column(C.scriptFrom);
     if (!col) return { error: `⚠ No single "${C.scriptFrom}" column on this storyboard` };
-    const mine = cardsIn(col).filter((c) => !skip(c) && !isTx(c) && up(titleOf(c)) === up(title));
+    const mine = cardsIn(col).filter((c) => !skip(c) && isText(c) && !isTx(c) && up(titleOf(c)) === up(title));
     if (mine.length !== 1) return { error: `⚠ ${mine.length || 'No'} Script${mine.length === 1 ? '' : 's'} called "${title}" in ${C.scriptFrom}` };
     const locs = locationsOf(tagsOf(mine[0]));
     if (locs.length !== 1) return { error: `⚠ The Script has ${locs.length ? 'more than one location tag (' + locs.join(', ') + ')' : 'no location tag'}` };
@@ -178,7 +183,7 @@
     if (allTx.length > 1) return { error: `⚠ ${allTx.length} ${loc} TX assets on this storyboard:\n${list(allTx)}` };
 
     // Studio output: exactly one clip for this location – a second one may be a bad take that could go to air
-    const outputs = withLoc(col.output, loc);
+    const outputs = withLoc(col.output, loc).filter((c) => !isText(c));
     if (!outputs.length) return { error: `⚠ No ${loc} clip in ${C.output}` };
     if (outputs.length > 1) return { error: `⚠ ${outputs.length} ${loc} clips in ${C.output} – a bad take may still be there:\n${list(outputs)}` };
 
@@ -245,7 +250,7 @@
     }
     // Not recorded yet = no STUDIO OUTPUT clip for this location. Leave it alone (the gallery skips it).
     const out = column(C.output);
-    if (out && hasStory(title, loc) && !withLoc(out, loc).length) return { notRecorded: true };
+    if (out && hasStory(title, loc) && !withLoc(out, loc).filter((c) => !isText(c)).length) return { notRecorded: true };
     const first = checkBoard(title, loc);
     if (first.error) return { error: first.error };
     status.busy(`Moving ${loc} cards`);
@@ -515,7 +520,7 @@
       // Stories whose storyboard isn't open can't be checked for a recording, so say so
       if (noBoard.length) {
         return toast((done.length ? 'Finished:\n' + done.map((t) => '• ' + t).join('\n') + '\n' : '') +
-          'Skipped – open the storyboard in another window or tab, then press again:\n' + noBoard.map((t) => '• ' + t).join('\n'));
+          'Skipped – no open storyboard answered. Open it in another window or tab (reload that window if the script was installed or updated after it was opened), then press again:\n' + noBoard.map((t) => '• ' + t).join('\n'));
       }
       status.done(done.length ? '' : 'Nothing recorded yet');
     } catch (err) {
