@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      2.2
+// @version      2.3
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
@@ -101,7 +101,9 @@
   // =====================================================================
   // STORYBOARD
   // =====================================================================
-  const columns = () => [...document.querySelectorAll('[class*="pipeline__StyledPipeline"][draggable]')].filter(visible);
+  // Only a board you can actually see counts – a storyboard left open in a background nxt tab stays in the page
+  const HIDDEN = '[hidden], [aria-hidden="true"], [inert], [role="tabpanel"][data-state="inactive"]';
+  const columns = () => [...document.querySelectorAll('[class*="pipeline__StyledPipeline"][draggable]')].filter((c) => !c.closest(HIDDEN) && visible(c) && getComputedStyle(c).visibility !== 'hidden');
   function columnName(col) {
     const h = col.querySelector('[class*="pipeline__StyledPipelineHeader"]');
     if (!h) return '';
@@ -282,7 +284,7 @@
   const SEGMENT = '[class*="segment__StyledSegmentWithClipboard"]';
   const STORY = '[class*="story__StyledStoryWithClipboard"]';
   const EVENT = '[class*="event__StyledEvent"]';
-  const rundowns = () => [...document.querySelectorAll(RUNDOWN)].filter(visible);
+  const rundowns = () => [...document.querySelectorAll(RUNDOWN)].filter((r) => visible(r) && !r.closest(HIDDEN));
   const isGallery = () => rundowns().some((r) => [...r.querySelectorAll(SEGMENT)].some((s) => /^gallery/.test(s.dataset.segmentId || '')));
   const storyTitle = (story) => norm(story.firstElementChild?.querySelector('[class*="header__StyledTitleContainer"] [class*="title__StyledTextArea"]')?.value);
   const isLocked = (story) => !!story.firstElementChild?.querySelector('[class*="protected-toggle"]');
