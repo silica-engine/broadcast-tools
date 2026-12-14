@@ -681,7 +681,15 @@
     "Moorwoolumbar": "Murwillumbah",
     "Moorwoolumbah": "Murwillumbah",
     "Murwillambah": "Murwillumbah",
-    "Murwillamba": "Murwillumbah"
+    "Murwillamba": "Murwillumbah",
+    "Araring": "Eraring",
+    "Arraring": "Eraring",
+    "Erraring": "Eraring",
+    "Aaring": "Eraring",
+    "Ereering": "Eraring",
+    "Eroring": "Eraring",
+    "Arering": "Eraring",
+    "Eraaring": "Eraring"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
