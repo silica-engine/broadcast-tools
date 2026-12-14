@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      2.0
+// @version      2.1
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
@@ -44,7 +44,8 @@
 
   // Flow (one press, one window), for each story in the studio sections in turn – all are checked before anything starts:
   //   1. GALLERY: every story in the virtual sections that isn't a standby / 1sBLACK / on air / up next; title + location tag
-  //   2. right-click it → Used In → its storyboard (exactly one) opens in this window
+  //   2. right-click it → Used In → its storyboard (exactly one) opens in this window. Every other waiting story whose
+  //      Script is on that storyboard (e.g. the NNSW version of a NEW story) is handled in the same visit.
   //   3. STORYBOARD: no STUDIO OUTPUT clip for the location = not recorded yet → skipped, nothing changes
   //      checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
   //      TX asset not empty and showing that clip, nothing already sitting where the cards are going
@@ -570,27 +571,45 @@
   // =====================================================================
   // The run
   // =====================================================================
-  // One story: open its storyboard → checks + moves there → back → remove from the gallery. → { ok } / { skipped } / { error }
-  async function doStory(story, n, total, galleryUrl) {
-    const tag = total > 1 ? ` (${n}/${total})` : '';
-    status.busy('Opening storyboard' + tag);
-    const opened = await openStoryboard(story);
-    if (opened.error) return opened;
-    status.busy('Moving cards' + tag);
-    let res;
+  // One storyboard visit: open it from `first`, then handle every waiting story whose Script is on this board
+  // (stories with different location tags often share a storyboard). Back to the gallery, then remove the ones
+  // whose cards both landed. → { handled: [stories], done: [titles], error? }
+  async function doBoard(first, waiting, galleryUrl) {
+    const handled = [], moved = [];
+    status.busy('Opening storyboard');
+    const opened = await openStoryboard(first);
+    if (opened.error) return { handled, done: [], error: opened.error, at: first };
+    let error = null, at = null;
     try {
-      res = await runBoard(story.title, story.location);
+      // Which of the waiting stories are on this storyboard? The one we opened it from must be.
+      const here = waiting.filter((st) => hasStory(st.title, st.location));
+      if (!here.includes(first)) { error = '⚠ The story\'s Script isn\'t in this storyboard'; at = first; }
+      for (const st of error ? [] : here) {
+        status.busy(`Moving cards${here.length > 1 ? ` (${handled.length + 1}/${here.length})` : ''}`);
+        const res = await runBoard(st.title, st.location);
+        if (res.error) { error = res.error + '\nNot removed from the gallery'; at = st; break; }
+        handled.push(st);
+        if (!res.notRecorded) moved.push(st);
+      }
     } finally {
-      // Always go back to the gallery, even after a failure or Esc, so you're left where you started
+      // Always go back to the gallery, even after a problem or Esc, so you're left where you started
       cancelled = false;
-      status.busy('Back to gallery' + tag);
-      if (!await backToGallery(galleryUrl)) res = { error: (res && res.error ? res.error + '\n' : '') + '⚠ Couldn\'t get back to the gallery – nothing removed from it' };
+      status.busy('Back to gallery');
+      if (!await backToGallery(galleryUrl)) {
+        return { handled, done: [], at, error: (error ? error + '\n' : '') + '⚠ Couldn\'t get back to the gallery – nothing removed from it' +
+          (moved.length ? '\nCards moved for:\n' + moved.map((st) => '• ' + st.title).join('\n') : '') };
+      }
     }
-    if (res.notRecorded) return { skipped: true };
-    if (!res.ok) return { error: res.error + '\nNot removed from the gallery' };
-    checkCancel();
-    status.busy('Removing from gallery' + tag);
-    return removeFromGallery(story);
+    // Remove the ones whose cards landed, even if a later story on this board stopped the run
+    const done = [];
+    for (const st of moved) {
+      checkCancel();
+      status.busy('Removing from gallery');
+      const r = await removeFromGallery(st);
+      if (r.error) return { handled, done, error: r.error, at: st };
+      done.push(st.title);
+    }
+    return { handled, done, error, at };
   }
 
   async function runGallery() {
@@ -602,24 +621,24 @@
     const galleryUrl = location.href;
     busy = true; cancelled = false;
     const done = [];
-    let current = null;
+    let waiting = stories.slice();
     // Says where it stopped, what finished and what wasn't started
-    const report = (why) => {
-      const rest = stories.slice(stories.indexOf(current) + 1);
-      const lines = [why];
-      if (current) lines.unshift(`Stopped at: ${current.title}`);
+    const report = (why, at) => {
+      const rest = waiting.filter((st) => st !== at);
+      const lines = [];
+      if (at) lines.push(`Stopped at: ${at.title}`);
+      lines.push(why);
       if (done.length) lines.push('Finished:\n' + done.map((t) => '• ' + t).join('\n'));
       if (rest.length) lines.push('Not started:\n' + rest.map((st) => '• ' + st.title).join('\n'));
       toast(lines.join('\n'));
     };
     try {
-      for (let i = 0; i < stories.length; i++) {
-        current = stories[i];
-        const res = await doStory(current, i + 1, stories.length, galleryUrl);
-        if (res.error) return report(res.error);
-        if (!res.skipped) done.push(current.title);
+      while (waiting.length) {
+        const res = await doBoard(waiting[0], waiting, galleryUrl);
+        done.push(...res.done);
+        waiting = waiting.filter((st) => !res.handled.includes(st));
+        if (res.error) return report(res.error, res.at);
       }
-      current = null;
       status.done(done.length ? '' : 'Nothing recorded yet');
     } catch (err) {
       if (err === CANCELLED) return report('Cancelled with Esc');
