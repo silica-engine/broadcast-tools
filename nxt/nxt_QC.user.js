@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.24
+// @version      1.26
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -2667,12 +2667,37 @@ const r = el.getBoundingClientRect();
     .find((b) => visible(b) && norm(b.textContent) === CONFIG.publishAllLabel) || null;
 
   // Waits for your click on Publish All. Resolves true on that click, false on Esc (or after 10 minutes).
+  // The button is highlighted and focused, so Enter (your own keypress) publishes – the script still never
+  // presses it itself.
   function waitForYourPublish(name) {
-    status.busy(`Check ${name}, then click ${CONFIG.publishAllLabel} (Esc to stop)`);
+    status.busy(`Check ${name}, then press Enter or click ${CONFIG.publishAllLabel} (Esc to stop)`);
     waitingForYou = true;
+    const btn = findPublishAll();
+    let ring = null, keepFocus = null;
+    if (btn) {
+      if (!document.getElementById('nxt-qc-publish-ring')) {
+        const css = document.createElement('style');
+        css.id = 'nxt-qc-publish-ring';
+        css.textContent = `@keyframes nxtqc-ring { 0%,100% { box-shadow: 0 0 0 3px #f59e0b } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,.45) } }
+          .nxt-qc-publish-target { outline: 2px solid #fff !important; outline-offset: 2px; animation: nxtqc-ring 1.2s ease-in-out infinite; }`;
+        document.head.appendChild(css);
+      }
+      btn.classList.add('nxt-qc-publish-target');
+      ring = btn;
+      btn.scrollIntoView({ block: 'nearest' });
+      btn.focus({ preventScroll: true });
+      // If nxt pulls focus to nothing in particular, put it back on the button (not if you clicked into a field)
+      keepFocus = () => setTimeout(() => {
+        const a = document.activeElement;
+        if (waitingForYou && btn.isConnected && (!a || a === document.body)) btn.focus({ preventScroll: true });
+      }, 0);
+      document.addEventListener('focusout', keepFocus, true);
+    }
     return new Promise((resolve) => {
       const finish = (v) => {
         waitingForYou = false;
+        if (ring) ring.classList.remove('nxt-qc-publish-target');
+        if (keepFocus) document.removeEventListener('focusout', keepFocus, true);
         document.removeEventListener('click', onClick, true);
         document.defaultView.removeEventListener('keydown', onKey, true);
         clearTimeout(t);
