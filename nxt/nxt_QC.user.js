@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.24
+// @version      1.25
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -847,6 +847,14 @@ const nxtTags = (() => {
 
   // Short note on the ✓; the details are on each amber-outlined line (hover it)
   const fixedLabel = (res) => res && res.changed ? `${res.changed} fixed` : '';
+  // What was corrected, one "wrong → right" per line (×n when it happened more than once)
+  const fixList = (res) => (res && res.counts ? [...res.counts] : []).map(([k, n]) => (n > 1 ? `${k}  ×${n}` : k));
+  // Show the corrections made in a toast, after any warnings
+  function reportFixes(res, warnings = []) {
+    const fixes = fixList(res);
+    if (warnings.length) toast([...warnings, ...(fixes.length ? ['', 'Auto-corrected:', ...fixes] : [])].join('\n'), true, null, CONFIG.reportMs);
+    else if (fixes.length) toast('Auto-corrected:\n' + fixes.join('\n'), false, null, CONFIG.reportMs);
+  }
 
   // Lines appear a moment after Create Subtitles – wait until their count stops changing
   async function waitForSubtitles() {
@@ -869,6 +877,7 @@ const nxtTags = (() => {
       status.busy('Correcting');
       const res = await applyCorrections();
       focusPlayer();
+      reportFixes(res);
       status.done(fixedLabel(res));
     } catch (err) {
       if (err === CANCELLED) { status.done('Cancelled'); return; }
@@ -1010,7 +1019,7 @@ const nxtTags = (() => {
       focusPlayer();
       if (CONFIG.autoPlay) await playMedia();
       log('Done');
-      if (notes.length) toast(notes.join('\n'), true, null, CONFIG.reportMs);
+      reportFixes(res, notes);
       status.done(fixedLabel(res));
     } catch (err) {
       if (err === CANCELLED) { status.done('Cancelled'); return; }
