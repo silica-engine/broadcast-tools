@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      1.5
+// @version      2.0
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
-// @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For every story in the studio sections that has a STUDIO OUTPUT clip, its storyboard (open in another window or tab) moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, then the story is removed from the gallery. Stops on anything odd
+// @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
 // @match        *://nxt.winnetwork.local/*
 // @grant        none
 // @run-at       document-idle
@@ -34,27 +34,24 @@
     standby: /^AA STUDIO\b.*\bSTANDBY\b/i,   // locked standby stories mark a section as virtual
     black: /\b1\s*s\s*BLACK\b/i,
     removeLabel: 'Remove from Rundown',
+    usedInLabel: 'Used In',
+    storyboardIcon: 'nxt-board',
     // Timing
     timeoutMs: 4000,
-    findMs: 700,          // how long the gallery waits for storyboard windows to answer
-    boardRunMs: 20000,    // how long the gallery waits for the storyboard to finish its moves
+    boardTimeoutMs: 15000,   // storyboard / gallery can take a while to render
     debug: false,
   };
 
-  // Flow (one press, two windows), for each recorded story in turn – all of them are checked before anything starts:
-  //   GALLERY  (Ctrl+Option+R, no selection needed)
-  //     1. finds every story in the virtual sections (not standbys / 1sBLACKs / on air / up next); reads title + location tag
-  //     2. asks the other nxt windows which one has this story's storyboard open – exactly one must answer
-  //   STORYBOARD (that window, no key press needed)
-  //     3. no STUDIO OUTPUT clip for the location = not recorded yet → skipped, nothing changes
-  //        checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
-  //        TX asset not empty and showing that clip, nothing already sitting where the cards are going
-  //     4. Script → COMPLETED EDITS, checks it landed; TX asset → FOR QC APPROVAL, checks it landed
-  //   GALLERY
-  //     5. only if both moves landed: re-checks the story, selects it on its own, removes it from the rundown, checks it's gone
-  // Stories can be on the same storyboard (different location tags) or on different ones – each storyboard just
-  // has to be open in some window or tab. The run stops at the first problem and says what finished.
-  // Anything unexpected → warn and stop. Esc in either window cancels (the gallery is never touched after an Esc).
+  // Flow (one press, one window), for each story in the studio sections in turn – all are checked before anything starts:
+  //   1. GALLERY: every story in the virtual sections that isn't a standby / 1sBLACK / on air / up next; title + location tag
+  //   2. right-click it → Used In → its storyboard (exactly one) opens in this window
+  //   3. STORYBOARD: no STUDIO OUTPUT clip for the location = not recorded yet → skipped, nothing changes
+  //      checks: one Script in READY TO RECORD, one NOT RECORDED TX asset in STUDIO ASSETS, one STUDIO OUTPUT clip,
+  //      TX asset not empty and showing that clip, nothing already sitting where the cards are going
+  //   4. Script → COMPLETED EDITS, checks it landed; TX asset → FOR QC APPROVAL, checks it landed
+  //   5. Back to the gallery (always, even after a problem)
+  //   6. only if both moves landed: re-checks the story, selects it on its own, removes it, checks it's gone
+  // Anything unexpected → warn and stop, saying what finished. Esc cancels (the gallery is never touched after an Esc).
   // Bad takes are never removed or moved – that stays with the operator.
 
   const C = CONFIG.columns;
@@ -91,7 +88,6 @@
   }
 
   let busy = false;
-  const ME = Math.random().toString(36).slice(2);
 
   // ---- Shared: tags and titles ----
   const tagsOf = (el) => [...el.querySelectorAll('[class*="promoted-tags__Name"]')].map((e) => up(e.textContent));
@@ -381,13 +377,14 @@
   // It's selected on its own first, so the menu can only act on this one story.
   async function removeFromGallery(was) {
     const fail = (msg) => { closeMenus(); return { error: `Cards moved, but ${msg} – remove it from the gallery yourself` }; };
-    if (!was.story.isConnected) return fail('the story re-drew in the gallery');
-    const st = checkStory(was.story);
+    const story = findStory(was);
+    if (!story) return fail('the story couldn\'t be found again');
+    const st = checkStory(story);
     if (st.error) return fail('the gallery changed: ' + st.error);
     if (st.title !== was.title || st.segId !== was.segId) return fail('the gallery changed');
     const seg = segById(was.segId);
     const before = titlesIn(seg);
-    const header = was.story.firstElementChild;
+    const header = story.firstElementChild;
     checkCancel();
     if (selectedIn(rundowns()[0] || document).length !== 1 || header.dataset.selected === undefined || header.dataset.selected === 'false') {
       click(header);
@@ -415,76 +412,183 @@
   }
 
   // =====================================================================
-  // Talking between windows
+  // Opening the storyboard from the gallery (same approach as nxt Storyboard Hotkey)
   // =====================================================================
-  // Both windows are on the same nxt site, so a BroadcastChannel reaches the other window's copy of this script.
-  //   gallery → all:   { t: 'find', run, title, location }
-  //   board → gallery: { t: 'here', run, win }
-  //   gallery → board: { t: 'go', run, win, title, location }
-  //   board → gallery: { t: 'result', run, ok, error, partial }
-  //   either → other:  { t: 'cancel', run }
-  const bc = new BroadcastChannel('nxt-studio-record');
-  const send = (m) => bc.postMessage({ ...m, from: ME });
-  const waiters = new Set();
-  const listen = (fn) => { waiters.add(fn); return () => waiters.delete(fn); };
-  let boardRun = null;   // the run this window is doing as the storyboard
+  // Right-click the story → "Used In" → its submenu lists where the story is used; the one entry with the
+  // storyboard icon opens it in this window. Then, after the storyboard part, Back returns to the gallery.
 
-  bc.onmessage = async ({ data: m }) => {
-    if (!m || m.from === ME) return;
-    for (const fn of [...waiters]) fn(m);
-    if (m.t === 'find' && !busy && hasStory(m.title, m.location)) send({ t: 'here', run: m.run, win: ME });
-    if (m.t === 'cancel' && boardRun === m.run && busy) { cancelled = true; status.busy('Cancelling'); }
-    if (m.t === 'go' && m.win === ME) {
-      if (busy) return send({ t: 'result', run: m.run, error: '⚠ The storyboard window is busy – try again' });
-      busy = true; cancelled = false; boardRun = m.run; start = now();
-      let res;
-      try {
-        res = await runBoard(m.title, m.location);
-      } catch (err) {
-        if (err === CANCELLED) res = { error: 'Cancelled – check the storyboard', cancelled: true };
-        else { console.error('[nxt-studio-record]', err); res = { error: 'Something went wrong on the storyboard – check it yourself' }; }
-      } finally {
-        busy = false; boardRun = null;
-      }
-      send({ t: 'result', run: m.run, ...res });
-      if (res.ok) status.done();
-      else if (res.notRecorded) status.release();
-      else { status.release(); toast(res.error); }
-    }
-  };
+  // While running, swallow real mouse movement – hovering a menu steals focus from "Used In"
+  ['pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave',
+   'mousemove', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave']
+    .forEach((t) => window.addEventListener(t, (e) => { if (busy && e.isTrusted) e.stopImmediatePropagation(); }, true));
 
-  // Gallery side: wait for a message matching fn, or time out
-  function await_(fn, ms) {
-    return new Promise((resolve) => {
-      const stop = listen((m) => { if (fn(m)) { stop(); clearTimeout(t); resolve(m); } });
-      const t = setTimeout(() => { stop(); resolve(null); }, ms);
+  function watchAdded() {
+    const added = [];
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n);
     });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return { added, stop: () => mo.disconnect() };
   }
 
-  // One story: find its storyboard window → checks + moves there → remove from the gallery. → { ok } or { error }
-  async function doStory(story, n, total) {
-    const tag = total > 1 ? ` (${n}/${total})` : '';
-    status.busy('Checking storyboard' + tag);
-    const run = ME + ':' + Date.now() + ':' + n;
-    const here = [];
-    const stop = listen((m) => { if (m.t === 'here' && m.run === run) here.push(m.win); });
-    send({ t: 'find', run, title: story.title, location: story.location });
-    await sleep(CONFIG.findMs);
-    stop();
-    const wins = [...new Set(here)];
-    if (!wins.length) return { skipped: 'noBoard' };
-    if (wins.length > 1) return { error: `⚠ This storyboard is open in ${wins.length} windows – close the extras`, nothingDone: true };
+  const KEYCODES = { ArrowRight: 39, Enter: 13, Escape: 27 };
+  function keyEvent(type, key) {
+    const e = new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'keyCode', { get: () => KEYCODES[key] });
+    Object.defineProperty(e, 'which', { get: () => KEYCODES[key] });
+    return e;
+  }
+  async function press(el, key) {
+    el.focus({ preventScroll: true });
+    await frame(); await frame(); await frame();
+    const t = document.activeElement && document.activeElement !== document.body ? document.activeElement : el;
+    t.dispatchEvent(keyEvent('keydown', key));
+    t.dispatchEvent(keyEvent('keyup', key));
+  }
+  function hover(el) {
+    const r = el.getBoundingClientRect();
+    const pos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'pointermove', 'mousemove']) {
+      const Ctor = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new Ctor(type, { bubbles: !/enter/.test(type), cancelable: true, pointerType: 'mouse', ...pos }));
+    }
+  }
 
-    const onEsc = () => send({ t: 'cancel', run });
-    escHooks.add(onEsc);
-    send({ t: 'go', run, win: wins[0], title: story.title, location: story.location });
-    const res = await await_((m) => m.t === 'result' && m.run === run, CONFIG.boardRunMs);
-    escHooks.delete(onEsc);
-    if (!res) return { error: '⚠ No answer from the storyboard window – check it. Not removed from the gallery' };
-    if (res.notRecorded) return { skipped: 'notRecorded' };
-    if (!res.ok) return { error: res.error + '\nNot removed from the gallery', nothingDone: !res.partial };
+  function findUsedIn(roots) {
+    for (const root of roots) {
+      if (!root.isConnected) continue;
+      const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (norm(n.nodeValue) === CONFIG.usedInLabel && visible(n.parentElement)) {
+          return n.parentElement.closest('[role="menuitem"]') || n.parentElement;
+        }
+      }
+    }
+    return null;
+  }
+  // Submenu entries: menu items with an icon that aren't in the main context menu
+  function findEntries(roots, usedIn) {
+    const mainMenu = usedIn.closest('[role="menu"]');
+    const items = new Set();
+    for (const root of roots) {
+      if (!root.isConnected) continue;
+      const icons = root.matches('[data-icon]') ? [root] : [];
+      icons.push(...root.querySelectorAll('[data-icon]'));
+      for (const icon of icons) {
+        const item = icon.closest('[role="menuitem"]');
+        if (!item || item === usedIn || item.closest('[role="menu"]') === mainMenu) continue;
+        if (!visible(item) || /loading/i.test(norm(item.textContent))) continue;
+        items.add(item);
+      }
+    }
+    return [...items];
+  }
+  function submenuStarted(roots, usedIn) {
+    if (usedIn.getAttribute('aria-expanded') === 'true') return true;
+    const mainMenu = usedIn.closest('[role="menu"]');
+    for (const n of roots) {
+      if (!n.isConnected || n.contains(usedIn)) continue;
+      const menu = n.matches('[role="menu"]') ? n : n.querySelector('[role="menu"]');
+      if (menu && menu !== mainMenu && visible(menu)) return true;
+    }
+    return findEntries(roots, usedIn).length > 0;
+  }
+  async function openUsedIn(usedIn, w) {
+    const methods = [
+      (el) => press(el, 'ArrowRight'),
+      async (el) => { hover(el); await frame(); },
+      (el) => press(el, 'ArrowRight'),
+      async (el) => { hover(el); click(el); await frame(); },
+    ];
+    for (let i = 0; i < 5; i++) {
+      if (!usedIn.isConnected) usedIn = findUsedIn([document.body]);
+      if (!usedIn) return null;
+      await methods[i % methods.length](usedIn);
+      if (await waitFor(() => submenuStarted(w.added, usedIn), 800)) return usedIn;
+    }
+    return null;
+  }
+  const iconName = (el) => el.querySelector('[data-icon]')?.getAttribute('data-icon') || null;
+
+  // Finds the story again (the gallery re-draws after going to the storyboard and back)
+  function findStory(was) {
+    const seg = segById(was.segId);
+    if (!seg) return null;
+    const m = [...seg.querySelectorAll(STORY)].filter((st) => storyTitle(st) === was.title);
+    return m.length === 1 ? m[0] : null;
+  }
+
+  // Gallery → this story's storyboard, in this window. → { ok } or { error }
+  async function openStoryboard(was) {
+    const story = findStory(was);
+    if (!story) return { error: '⚠ Couldn\'t find the story in the gallery again' };
+    const w1 = watchAdded();
+    rightClick(story.firstElementChild);
+    let usedIn = await waitFor(() => findUsedIn(w1.added));
+    w1.stop();
+    if (!usedIn) { closeMenus(); return { error: 'No "Used In" in the story\'s menu' }; }
+    const w2 = watchAdded();
+    usedIn = await openUsedIn(usedIn, w2);
+    if (!usedIn) { w2.stop(); closeMenus(); return { error: '"Used In" list didn\'t open – try again' }; }
+    let last = '', stable = 0;
+    const entries = await waitFor(() => {
+      const e = findEntries(w2.added, usedIn);
+      if (!e.length) return null;
+      const k = e.map((x) => iconName(x) + ':' + norm(x.textContent)).join('|');
+      stable = k === last ? stable + 1 : 0;
+      last = k;
+      return stable >= 3 ? e : null;
+    });
+    w2.stop();
+    if (!entries) { closeMenus(); return { error: '"Used In" list didn\'t open – try again' }; }
+    const boards = entries.filter((x) => iconName(x) === CONFIG.storyboardIcon);
+    if (!boards.length) { closeMenus(); return { error: '⚠ This story isn\'t on a storyboard' }; }
+    if (boards.length > 1) {
+      closeMenus();
+      return { error: `⚠ ${boards.length} storyboards use this story:\n` + boards.map((b) => '• ' + norm(b.textContent)).join('\n') };
+    }
     checkCancel();
+    const before = location.href;
+    await press(boards[0], 'Enter');
+    if (!await waitFor(() => location.href !== before, 3000)) { closeMenus(); return { error: 'Storyboard didn\'t open – try again' }; }
+    // Wait for its columns to render
+    if (!await waitFor(() => Object.values(C).every((name) => columnsNamed(name).length), CONFIG.boardTimeoutMs)) {
+      return { error: '⚠ The storyboard didn\'t finish loading (or is missing a column)' };
+    }
+    await sleep(300);   // let the cards settle
+    return { ok: true };
+  }
 
+  // Storyboard → back to the gallery we started on
+  async function backToGallery(galleryUrl) {
+    if (location.href !== galleryUrl) history.back();
+    const ok = await waitFor(() => location.href === galleryUrl && isGallery() && !isBoard(), CONFIG.boardTimeoutMs);
+    if (ok) await sleep(300);
+    return !!ok;
+  }
+
+  // =====================================================================
+  // The run
+  // =====================================================================
+  // One story: open its storyboard → checks + moves there → back → remove from the gallery. → { ok } / { skipped } / { error }
+  async function doStory(story, n, total, galleryUrl) {
+    const tag = total > 1 ? ` (${n}/${total})` : '';
+    status.busy('Opening storyboard' + tag);
+    const opened = await openStoryboard(story);
+    if (opened.error) return opened;
+    status.busy('Moving cards' + tag);
+    let res;
+    try {
+      res = await runBoard(story.title, story.location);
+    } finally {
+      // Always go back to the gallery, even after a failure or Esc, so you're left where you started
+      cancelled = false;
+      status.busy('Back to gallery' + tag);
+      if (!await backToGallery(galleryUrl)) res = { error: (res && res.error ? res.error + '\n' : '') + '⚠ Couldn\'t get back to the gallery – nothing removed from it' };
+    }
+    if (res.notRecorded) return { skipped: true };
+    if (!res.ok) return { error: res.error + '\nNot removed from the gallery' };
+    checkCancel();
     status.busy('Removing from gallery' + tag);
     return removeFromGallery(story);
   }
@@ -495,36 +599,30 @@
     const picked = recordedStories();   // all checked before anything changes
     if (picked.error) return toast(picked.error);
     const stories = picked.stories;
+    const galleryUrl = location.href;
     busy = true; cancelled = false;
-    const done = [], noBoard = [];
+    const done = [];
     let current = null;
-    // Says what finished, where it stopped and what wasn't started
+    // Says where it stopped, what finished and what wasn't started
     const report = (why) => {
       const rest = stories.slice(stories.indexOf(current) + 1);
       const lines = [why];
       if (current) lines.unshift(`Stopped at: ${current.title}`);
       if (done.length) lines.push('Finished:\n' + done.map((t) => '• ' + t).join('\n'));
-      if (noBoard.length) lines.push('Skipped, storyboard not open:\n' + noBoard.map((t) => '• ' + t).join('\n'));
       if (rest.length) lines.push('Not started:\n' + rest.map((st) => '• ' + st.title).join('\n'));
       toast(lines.join('\n'));
     };
     try {
       for (let i = 0; i < stories.length; i++) {
         current = stories[i];
-        const res = await doStory(current, i + 1, stories.length);
-        if (res.error) return stories.length > 1 ? report(res.error) : toast(`${res.error}\n• ${current.title}`);
-        if (res.skipped === 'noBoard') noBoard.push(current.title);
-        else if (!res.skipped) done.push(current.title);
+        const res = await doStory(current, i + 1, stories.length, galleryUrl);
+        if (res.error) return report(res.error);
+        if (!res.skipped) done.push(current.title);
       }
       current = null;
-      // Stories whose storyboard isn't open can't be checked for a recording, so say so
-      if (noBoard.length) {
-        return toast((done.length ? 'Finished:\n' + done.map((t) => '• ' + t).join('\n') + '\n' : '') +
-          'Skipped – no open storyboard answered. Open it in another window or tab (reload that window if the script was installed or updated after it was opened), then press again:\n' + noBoard.map((t) => '• ' + t).join('\n'));
-      }
       status.done(done.length ? '' : 'Nothing recorded yet');
     } catch (err) {
-      if (err === CANCELLED) return stories.length > 1 ? report('Cancelled with Esc – check its storyboard') : toast('Cancelled – nothing removed from the gallery. Check the storyboard');
+      if (err === CANCELLED) return report('Cancelled with Esc');
       console.error('[nxt-studio-record]', err);
       toast('Something went wrong – check the storyboard and gallery yourself');
     } finally {
@@ -534,11 +632,9 @@
   }
 
   // ---- Keys ----
-  const escHooks = new Set();
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted || e.key !== 'Escape' || !busy) return;
     cancelled = true;
-    escHooks.forEach((fn) => fn());
     status.busy('Cancelling');
   }, true);
 
@@ -549,9 +645,8 @@
     if (isTyping(document.activeElement)) return;
     e.preventDefault();
     e.stopPropagation();
-    if (isGallery() && isBoard()) return toast('⚠ Gallery and storyboard on one page – use separate windows');
-    if (isBoard()) return toast('Press this in the gallery');
-    if (!isGallery()) return toast('Press this in the gallery');
+    if (busy) return;
+    if (!isGallery() || isBoard()) return toast('Press this in the gallery');
     runGallery();
   }, true);
 
