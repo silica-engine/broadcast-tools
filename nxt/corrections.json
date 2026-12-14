@@ -741,8 +741,7 @@
     "Werran Aboriginal": "Werin Aboriginal",
     "Wirin Aboriginal": "Werin Aboriginal",
     "Weren Aboriginal": "Werin Aboriginal",
-    "Werrin Aboriginal": "Werin Aboriginal",
-    "Warren Aboriginal": "Werin Aboriginal"
+    "Werrin Aboriginal": "Werin Aboriginal"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
