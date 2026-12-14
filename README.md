@@ -11,6 +11,7 @@ Tampermonkey scripts for nxtedition.
 - [nxt Autologin](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Autologin.user.js)
 - [nxt Notification Highlight](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Notification_Highlight.user.js)
 - [nxt QC](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js)
+- [nxt Studio Record](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js)
 - [nxt Storyboard Hotkey](https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js)
 
 Scripts update automatically.
