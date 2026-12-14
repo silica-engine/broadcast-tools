@@ -728,7 +728,16 @@
     "Wyoong": "Wyong",
     "Wiong": "Wyong",
     "Why Ong": "Wyong",
-    "Wyonge": "Wyong"
+    "Wyonge": "Wyong",
+    "Gleninus": "Glen Innes",
+    "Glenninus": "Glen Innes",
+    "Glen Inus": "Glen Innes",
+    "Glen Inness": "Glen Innes",
+    "Glenn Innes": "Glen Innes",
+    "Glen Ennis": "Glen Innes",
+    "Glenn Ennis": "Glen Innes",
+    "Gleninnes": "Glen Innes",
+    "Glen-Innes": "Glen Innes"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
