@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      2.3
+// @version      2.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
@@ -577,10 +577,10 @@
   // (stories with different location tags often share a storyboard). Back to the gallery, then remove the ones
   // whose cards both landed. → { handled: [stories], done: [titles], error? }
   async function doBoard(first, waiting, galleryUrl) {
-    const handled = [], moved = [];
+    const handled = [], moved = [], skipped = [];
     status.busy('Opening storyboard');
     const opened = await openStoryboard(first);
-    if (opened.error) return { handled, done: [], error: opened.error, at: first };
+    if (opened.error) return { handled, done: [], skipped, error: opened.error, at: first };
     let error = null, at = null;
     try {
       // Which of the waiting stories are on this storyboard? The one we opened it from must be.
@@ -591,14 +591,14 @@
         const res = await runBoard(st.title, st.location);
         if (res.error) { error = res.error + '\nNot removed from the gallery'; at = st; break; }
         handled.push(st);
-        if (!res.notRecorded) moved.push(st);
+        if (res.notRecorded) skipped.push(st.title); else moved.push(st);
       }
     } finally {
       // Always go back to the gallery, even after a problem or Esc, so you're left where you started
       cancelled = false;
       status.busy('Back to gallery');
       if (!await backToGallery(galleryUrl)) {
-        return { handled, done: [], at, error: (error ? error + '\n' : '') + '⚠ Couldn\'t get back to the gallery – nothing removed from it' +
+        return { handled, done: [], skipped, at, error: (error ? error + '\n' : '') + '⚠ Couldn\'t get back to the gallery – nothing removed from it' +
           (moved.length ? '\nCards moved for:\n' + moved.map((st) => '• ' + st.title).join('\n') : '') };
       }
     }
@@ -608,10 +608,10 @@
       checkCancel();
       status.busy('Removing from gallery');
       const r = await removeFromGallery(st);
-      if (r.error) return { handled, done, error: r.error, at: st };
+      if (r.error) return { handled, done, skipped, error: r.error, at: st };
       done.push(st.title);
     }
-    return { handled, done, error, at };
+    return { handled, done, skipped, error, at };
   }
 
   async function runGallery() {
@@ -622,7 +622,7 @@
     const stories = picked.stories;
     const galleryUrl = location.href;
     busy = true; cancelled = false;
-    const done = [];
+    const done = [], skipped = [];
     let waiting = stories.slice();
     // Says where it stopped, what finished and what wasn't started
     const report = (why, at) => {
@@ -631,6 +631,7 @@
       if (at) lines.push(`Stopped at: ${at.title}`);
       lines.push(why);
       if (done.length) lines.push('Finished:\n' + done.map((t) => '• ' + t).join('\n'));
+      if (skipped.length) lines.push('Skipped, no studio output yet:\n' + skipped.map((t) => '• ' + t).join('\n'));
       if (rest.length) lines.push('Not started:\n' + rest.map((st) => '• ' + st.title).join('\n'));
       toast(lines.join('\n'));
     };
@@ -638,10 +639,15 @@
       while (waiting.length) {
         const res = await doBoard(waiting[0], waiting, galleryUrl);
         done.push(...res.done);
+        skipped.push(...(res.skipped || []));
         waiting = waiting.filter((st) => !res.handled.includes(st));
         if (res.error) return report(res.error, res.at);
       }
-      status.done(done.length ? '' : 'Nothing recorded yet');
+      // Skipped stories (no STUDIO OUTPUT clip yet) get a small amber note on the pill, not a toast
+      // Finished: a green ✓ with how many were done (3 s). Skips turn it into an amber ! that lists them (7 s).
+      const count = done.length ? `${done.length} done` : '';
+      if (skipped.length) status.warn((count ? count + '\n' : '') + 'Skipped, no studio output yet:\n' + skipped.map((t) => '• ' + t).join('\n'), 7000);
+      else status.done(count || 'Nothing recorded yet', 3000);
     } catch (err) {
       if (err === CANCELLED) return report('Cancelled with Esc');
       console.error('[nxt-studio-record]', err);
@@ -691,6 +697,16 @@
           .nxt-hotkey-status.done i::before { content: '✓'; }`;
         document.head.appendChild(css);
       }
+      // The pill's base style is shared with the other nxt scripts (whichever loads first adds it), so the
+      // amber warning style is added separately
+      if (!document.getElementById('nxt-studio-record-css')) {
+        const css = document.createElement('style');
+        css.id = 'nxt-studio-record-css';
+        css.textContent = `.nxt-hotkey-status.warn i { color: #fbbf24; }
+          .nxt-hotkey-status.warn i::before { content: '!'; }
+          .nxt-hotkey-status.warn span { white-space: pre-line; font-weight: 500; font-size: 14px; }`;
+        document.head.appendChild(css);
+      }
       el = document.createElement('div');
       el.className = 'nxt-hotkey-status';
       el.append(document.createElement('i'), document.createElement('span'));
@@ -700,7 +716,8 @@
     const show = (text, done) => {
       clearTimeout(hideTimer);
       const e = ensure();
-      e.classList.toggle('done', done);
+      e.classList.toggle('done', !!done);
+      e.classList.toggle('warn', done === 'warn');
       e.lastChild.textContent = text || '';
       e.lastChild.style.display = text ? '' : 'none';
       e.style.opacity = '1';
@@ -709,6 +726,7 @@
     return {
       busy(text) { finished = false; show(text, false); },
       done(text, ms = 1500) { finished = true; show(text, true); hideTimer = setTimeout(hide, ms); },
+      warn(text, ms = 6000) { finished = true; show(text, 'warn'); hideTimer = setTimeout(hide, ms); },
       release() { if (!finished) hide(); finished = false; },
     };
   })();
