@@ -769,6 +769,9 @@
   "scoped": [
     { "title": "\\bPLUG\\s*3\\b", "corrections": {
       "Laurence": "Lauren's"
+    } },
+    { "title": "\\bWEATHER\\b", "corrections": {
+      "Foster": "Forster"
     } }
   ]
 }
