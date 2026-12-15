@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.28
+// @version      1.29
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -67,12 +67,13 @@ const nxtTags = (() => {
     if (!root || read(root).length) return read(root);
     // Hover the dots box itself (the hover-card trigger, data-state="closed"): React only sends the
     // enter to elements the pointer moves into, so hovering an outer container doesn't open it
-    const findDots = () => ['[class*="promoted-tags__Box"]', '[class*="promoted-tags"][data-state]', '[class*="promoted-tags__Color"]', '[class*="promoted-tags"]']
+    // Last resort: the Select Tags button itself, for when nxt has no room to draw the dots at all
+    const findDots = () => ['[class*="promoted-tags__Box"]', '[class*="promoted-tags"][data-state]', '[class*="promoted-tags__Color"]', '[class*="promoted-tags"]', '[class*="toolbar__TagsContainer"]', 'button[title="Select Tags"]']
       .map((sel) => [...root.querySelectorAll(sel)].find((e) => e.getClientRects().length)).find(Boolean);
     let dots = findDots();
     // Just after a page change the dots can take a moment to render
     for (let t = 0; !dots && t < 40; t++) { await new Promise((r) => setTimeout(r, 50)); if (read(root).length) return read(root); dots = findDots(); }
-    if (!dots) return [];
+    if (!dots) { console.warn('[nxt-qc] No tag dots in the header to read', root); return []; }
     const added = [];
     const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n); });
     mo.observe(document.body, { childList: true, subtree: true });
