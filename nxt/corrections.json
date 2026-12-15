@@ -760,7 +760,17 @@
     "Morrisset": "Morisset",
     "Morriset": "Morisset",
     "Morrissette": "Morisset",
-    "Morrisette": "Morisset"
+    "Morrisette": "Morisset",
+    "Bulla-Dila": "Bulahdelah",
+    "Bula-Dila": "Bulahdelah",
+    "Bulladiler": "Bulahdelah",
+    "Bullerdila": "Bulahdelah",
+    "Buller Dila": "Bulahdelah",
+    "Bulladilah": "Bulahdelah",
+    "Bulladeela": "Bulahdelah",
+    "Bulladeila": "Bulahdelah",
+    "Bulla Deila": "Bulahdelah",
+    "Bulladella": "Bulahdelah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
