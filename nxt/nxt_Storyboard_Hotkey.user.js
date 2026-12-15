@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Storyboard Hotkey
 // @namespace    nxt.tools
-// @version      5.3
+// @version      5.4
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Storyboard_Hotkey.user.js
 // @description  Select an item (in the browser, or click into the open item's panel) and press Ctrl+Option+S (Ctrl+Alt+S on Windows) to open the storyboard it's used in
@@ -458,7 +458,7 @@
     if (!e.isTrusted) return;
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.shiftKey !== CONFIG.shift || e.metaKey !== CONFIG.meta) return;
-    if (isTyping(document.activeElement)) return;
+    // Works while typing too (e.g. clicked into a script): Ctrl+Option+S never types a character
     e.preventDefault();
     e.stopPropagation();
     openStoryboard();
