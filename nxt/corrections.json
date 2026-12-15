@@ -770,7 +770,21 @@
     "Bulladeela": "Bulahdelah",
     "Bulladeila": "Bulahdelah",
     "Bulla Deila": "Bulahdelah",
-    "Bulladella": "Bulahdelah"
+    "Bulladella": "Bulahdelah",
+    "Muscle Brook": "Muswellbrook",
+    "Musclebrook": "Muswellbrook",
+    "Mussel Brook": "Muswellbrook",
+    "Muswelbrook": "Muswellbrook",
+    "Muzzlebrook": "Muswellbrook",
+    "Muswell Brook": "Muswellbrook",
+    "Murarundi": "Murrurundi",
+    "Murrarundi": "Murrurundi",
+    "Murarrundi": "Murrurundi",
+    "Murrurundy": "Murrurundi",
+    "Murrarundy": "Murrurundi",
+    "Murarundy": "Murrurundi",
+    "Murrundi": "Murrurundi",
+    "Mararundi": "Murrurundi"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
