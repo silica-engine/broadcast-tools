@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.29
+// @version      1.30
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -49,12 +49,33 @@ const nxtTags = (() => {
     .filter((e) => !e.closest('[data-nxt-board-item-container]'))
     .map((e) => norm(e.getAttribute('title') || e.getAttribute('aria-label') || e.getAttribute('data-tooltip')).toUpperCase())
     .filter((t) => t && t !== 'SELECT TAGS');
+  // When the window is narrow nxt can leave the tags out of the header entirely (no chips, dots or button).
+  // The header's React component still holds the item's tags, so read them from there (read-only).
+  const tagList = (v) => (Array.isArray(v) && v.length && v.every((x) => typeof x === 'string') ? v : null);
+  function fromReact(root) {
+    try {
+      const start = [root, ...root.querySelectorAll('*')].slice(0, 40);
+      for (const node of start) {
+        const el = node.wrappedJSObject || node;
+        const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+        for (let f = fk && el[fk], i = 0; f && i < 30; f = f.return, i++) {
+          const pr = f.memoizedProps;
+          if (!pr || typeof pr !== 'object') continue;
+          const hit = tagList(pr.tags) || tagList(pr.asset?.tags) || tagList(pr.value?.tags) || tagList(pr.record?.tags);
+          if (hit) return hit.map((t) => norm(t).toUpperCase()).filter(Boolean);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return [];
+  }
   function read(root) {
     if (!root) return [];
     const names = fromChips(root);
     if (names.length) return names;
     const attrs = fromAttrs(root);
     if (attrs.length) return attrs;
+    const inner = fromReact(root);
+    if (inner.length) return inner;
     const c = cache.get(root) || byTitle.get(titleOf(root));
     return c && Date.now() - c.at < 10 * 60000 ? c.names : [];
   }
@@ -73,7 +94,13 @@ const nxtTags = (() => {
     let dots = findDots();
     // Just after a page change the dots can take a moment to render
     for (let t = 0; !dots && t < 40; t++) { await new Promise((r) => setTimeout(r, 50)); if (read(root).length) return read(root); dots = findDots(); }
-    if (!dots) { console.warn('[nxt-qc] No tag dots in the header to read', root); return []; }
+    if (!dots) {
+      const bar = root.closest('[data-nxt-toolbar]') || root.parentElement;
+      const wider = bar && bar !== root ? fromReact(bar) : [];
+      if (wider.length) return wider;
+      console.warn('[nxt-qc] No tags shown in the header, and none found behind it', root);
+      return [];
+    }
     const added = [];
     const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n); });
     mo.observe(document.body, { childList: true, subtree: true });
