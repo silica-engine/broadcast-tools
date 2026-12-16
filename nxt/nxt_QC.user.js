@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.33
+// @version      1.34
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -150,6 +150,7 @@ const nxtTags = (() => {
   // Tip: when you fix a word by hand in a subtitle, the script offers a ready-to-paste line for the file.
   const CORRECTIONS_URL = 'https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/corrections.json';
   const CORRECTIONS_CACHE = 'corrections.json';
+  const CORRECTIONS_FRESH_MS = 30000;   // re-fetch the list before a run if it's older than this
   let CORRECTIONS = {};
   let PATTERNS = [];
 
@@ -744,30 +745,42 @@ const nxtTags = (() => {
   }
 
   // Use the saved copy straight away, then fetch the latest (cache-busted, as GitHub caches raw files for ~5 min)
+  let loadedAt = 0;   // when the list last came from GitHub (Date.now)
+  // Fetch the latest list; resolves true once it's in use, false if GitHub couldn't be reached
+  function fetchCorrections() {
+    return new Promise((resolve) => {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: CORRECTIONS_URL + '?t=' + Date.now(),
+        timeout: 15000,
+        onload: (r) => {
+          try {
+            if (r.status !== 200) throw new Error('HTTP ' + r.status);
+            const data = JSON.parse(r.responseText);
+            const n = buildRules(data);
+            GM_setValue(CORRECTIONS_CACHE, JSON.stringify(data));
+            loadedAt = Date.now();
+            log('Loaded', n, 'corrections from GitHub');
+            resolve(true);
+          } catch (e) { log('Couldn\'t load corrections.json (' + e.message + ')'); resolve(false); }
+        },
+        onerror: () => { log('Couldn\'t load corrections.json (network error)'); resolve(false); },
+        ontimeout: () => { log('Couldn\'t load corrections.json (timed out)'); resolve(false); },
+      });
+    });
+  }
   function loadCorrections() {
     let cached = null;
     try { cached = JSON.parse(GM_getValue(CORRECTIONS_CACHE, 'null')); } catch (e) { /* ignore */ }
     if (cached) buildRules(cached);
-    GM_xmlhttpRequest({
-      method: 'GET',
-      url: CORRECTIONS_URL + '?t=' + Date.now(),
-      timeout: 15000,
-      onload: (r) => {
-        try {
-          if (r.status !== 200) throw new Error('HTTP ' + r.status);
-          const data = JSON.parse(r.responseText);
-          const n = buildRules(data);
-          GM_setValue(CORRECTIONS_CACHE, JSON.stringify(data));
-          log('Loaded', n, 'corrections from GitHub');
-        } catch (e) { failed(e.message); }
-      },
-      onerror: () => failed('network error'),
-      ontimeout: () => failed('timed out'),
+    fetchCorrections().then((ok) => {
+      if (!ok && !cached) toast('Couldn\'t load the corrections list – captions won\'t be auto-corrected', true);
     });
-    function failed(why) {
-      log('Couldn\'t load corrections.json (' + why + ')' + (cached ? ', using saved copy' : ''));
-      if (!cached) toast('Couldn\'t load the corrections list – captions won\'t be auto-corrected', true);
-    }
+  }
+  // Before correcting, pick up anything added to the list since the page loaded (gives up after a few seconds)
+  async function refreshCorrections() {
+    if (Date.now() - loadedAt < CORRECTIONS_FRESH_MS) return;
+    await Promise.race([fetchCorrections(), sleep(3000)]);
   }
 
   // Keep the original line breaks when a phrase spans lines and the word count matches
@@ -855,6 +868,7 @@ const nxtTags = (() => {
   }
 
   async function applyCorrections() {
+    await refreshCorrections();
     ACTIVE = activeRules();
     if (!ACTIVE.length) return null;
     const first = lines()[0];
