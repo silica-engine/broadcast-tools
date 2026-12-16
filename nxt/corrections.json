@@ -823,7 +823,8 @@
     "Warnervale": "Warnervale",
     "Warner-Vale": "Warnervale",
     "Warnavale": "Warnervale",
-    "Warna Vale": "Warnervale"
+    "Warna Vale": "Warnervale",
+    "Healthy Care": "Healthe Care"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
