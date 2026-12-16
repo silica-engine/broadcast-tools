@@ -847,7 +847,13 @@
     "Mururundy": "Murrurundi",
     "Mooroorundi": "Murrurundi",
     "Murrarrundi": "Murrurundi",
-    "Murrurundie": "Murrurundi"
+    "Murrurundie": "Murrurundi",
+    "Walbrook": "Woolbrook",
+    "Wallbrook": "Woolbrook",
+    "Wool Brook": "Woolbrook",
+    "Wolbrook": "Woolbrook",
+    "Woolbrooke": "Woolbrook",
+    "Woollbrook": "Woolbrook"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
