@@ -784,7 +784,13 @@
     "Murrarundy": "Murrurundi",
     "Murarundy": "Murrurundi",
     "Murrundi": "Murrurundi",
-    "Mararundi": "Murrurundi"
+    "Mararundi": "Murrurundi",
+    "Sol Hub": "Soul Hub",
+    "Sole Hub": "Soul Hub",
+    "Soul Hubb": "Soul Hub",
+    "Sol-Hub": "Soul Hub",
+    "Soulhub": "Soul Hub",
+    "Solhub": "Soul Hub"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
