@@ -864,7 +864,10 @@
       "Laurence": "Lauren's"
     } },
     { "title": "\\bWEATHER\\b", "corrections": {
-      "Foster": "Forster"
+      "Foster": "Forster",
+      "Corindy": "Quirindi",
+      "Corindie": "Quirindi",
+      "Corindee": "Quirindi"
     } }
   ]
 }
