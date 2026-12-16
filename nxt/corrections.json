@@ -819,7 +819,11 @@
     "Kudjen": "Cudgen",
     "Cudjen": "Cudgen",
     "Cujan": "Cudgen",
-    "Kudgin": "Cudgen"
+    "Kudgin": "Cudgen",
+    "Warnervale": "Warnervale",
+    "Warner-Vale": "Warnervale",
+    "Warnavale": "Warnervale",
+    "Warna Vale": "Warnervale"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
