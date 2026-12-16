@@ -853,7 +853,8 @@
     "Wool Brook": "Woolbrook",
     "Wolbrook": "Woolbrook",
     "Woolbrooke": "Woolbrook",
-    "Woollbrook": "Woolbrook"
+    "Woollbrook": "Woolbrook",
+    "Corindee": "Corindi"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
@@ -866,8 +867,7 @@
     { "title": "\\bWEATHER\\b", "corrections": {
       "Foster": "Forster",
       "Corindy": "Quirindi",
-      "Corindie": "Quirindi",
-      "Corindee": "Quirindi"
+      "Corindie": "Quirindi"
     } }
   ]
 }
