@@ -832,7 +832,15 @@
     "Womberill": "Wamberal",
     "Wamberill": "Wamberal",
     "Womberall": "Wamberal",
-    "Wombrel": "Wamberal"
+    "Wombrel": "Wamberal",
+    "Cessnog": "Cessnock",
+    "Cesnock": "Cessnock",
+    "Cessnok": "Cessnock",
+    "Sessnock": "Cessnock",
+    "Cesnog": "Cessnock",
+    "Cessknock": "Cessnock",
+    "Sesnock": "Cessnock",
+    "Cessnoch": "Cessnock"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
