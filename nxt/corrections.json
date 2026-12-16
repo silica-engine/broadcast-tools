@@ -824,7 +824,15 @@
     "Warner-Vale": "Warnervale",
     "Warnavale": "Warnervale",
     "Warna Vale": "Warnervale",
-    "Healthy Care": "Healthe Care"
+    "Healthy Care": "Healthe Care",
+    "Womberhill": "Wamberal",
+    "Wamberhill": "Wamberal",
+    "Womber Hill": "Wamberal",
+    "Wamber Hill": "Wamberal",
+    "Womberill": "Wamberal",
+    "Wamberill": "Wamberal",
+    "Womberall": "Wamberal",
+    "Wombrel": "Wamberal"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
