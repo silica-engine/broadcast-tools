@@ -811,7 +811,15 @@
     "Nikkos Burgess": "Nikos Vergos",
     "Nikkos Bergos": "Nikos Vergos",
     "Nikkos Vurgos": "Nikos Vergos",
-    "Heaney": "Heeney"
+    "Heaney": "Heeney",
+    "Kujan": "Cudgen",
+    "Kudgen": "Cudgen",
+    "Cujen": "Cudgen",
+    "Cudgeon": "Cudgen",
+    "Kudjen": "Cudgen",
+    "Cudjen": "Cudgen",
+    "Cujan": "Cudgen",
+    "Kudgin": "Cudgen"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
