@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.27
+// @version      1.32
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -39,6 +39,9 @@ const NEVER_TOUCH = 'button[title^="Toggle subtitles" i], [data-icon="md-closed_
 const nxtTags = (() => {
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const cache = new WeakMap();   // header element → { names, at }
+  // Also by the item's title: going to the publish page and back re-renders the header as a new element
+  const byTitle = new Map();     // title → { names, at }
+  const titleOf = (root) => norm(root.querySelector('[class*="toolbar__Title"] textarea, textarea')?.value).replace(/^\*\s*/, '');
   const fromChips = (root) => [...root.querySelectorAll('[class*="promoted-tags__Name"]')]
     .filter((e) => !e.closest('[data-nxt-board-item-container]'))
     .map((e) => norm(e.textContent).toUpperCase()).filter(Boolean);
@@ -46,14 +49,35 @@ const nxtTags = (() => {
     .filter((e) => !e.closest('[data-nxt-board-item-container]'))
     .map((e) => norm(e.getAttribute('title') || e.getAttribute('aria-label') || e.getAttribute('data-tooltip')).toUpperCase())
     .filter((t) => t && t !== 'SELECT TAGS');
+  // When the window is narrow nxt can leave the tags out of the header entirely (no chips, dots or button).
+  // The header's React component still holds the item's tags, so read them from there (read-only).
+  const tagList = (v) => (Array.isArray(v) && v.length && v.every((x) => typeof x === 'string') ? v : null);
+  function fromReact(root) {
+    try {
+      const start = [root, ...root.querySelectorAll('*')].slice(0, 40);
+      for (const node of start) {
+        const el = node.wrappedJSObject || node;
+        const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
+        for (let f = fk && el[fk], i = 0; f && i < 30; f = f.return, i++) {
+          const pr = f.memoizedProps;
+          if (!pr || typeof pr !== 'object') continue;
+          const hit = tagList(pr.tags) || tagList(pr.asset?.tags) || tagList(pr.value?.tags) || tagList(pr.record?.tags);
+          if (hit) return hit.map((t) => norm(t).toUpperCase()).filter(Boolean);
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return [];
+  }
   function read(root) {
     if (!root) return [];
     const names = fromChips(root);
     if (names.length) return names;
     const attrs = fromAttrs(root);
     if (attrs.length) return attrs;
-    const c = cache.get(root);
-    return c && Date.now() - c.at < 120000 ? c.names : [];
+    const inner = fromReact(root);
+    if (inner.length) return inner;
+    const c = cache.get(root) || byTitle.get(titleOf(root));
+    return c && Date.now() - c.at < 10 * 60000 ? c.names : [];
   }
   const fire = (el, types) => {
     const r = el.getBoundingClientRect();
@@ -64,9 +88,19 @@ const nxtTags = (() => {
     if (!root || read(root).length) return read(root);
     // Hover the dots box itself (the hover-card trigger, data-state="closed"): React only sends the
     // enter to elements the pointer moves into, so hovering an outer container doesn't open it
-    const dots = ['[class*="promoted-tags__Box"]', '[class*="promoted-tags"][data-state]', '[class*="promoted-tags__Color"]', '[class*="promoted-tags"]']
+    // Last resort: the Select Tags button itself, for when nxt has no room to draw the dots at all
+    const findDots = () => ['[class*="promoted-tags__Box"]', '[class*="promoted-tags"][data-state]', '[class*="promoted-tags__Color"]', '[class*="promoted-tags"]', '[class*="toolbar__TagsContainer"]', 'button[title="Select Tags"]']
       .map((sel) => [...root.querySelectorAll(sel)].find((e) => e.getClientRects().length)).find(Boolean);
-    if (!dots) return [];
+    let dots = findDots();
+    // Just after a page change the dots can take a moment to render
+    for (let t = 0; !dots && t < 40; t++) { await new Promise((r) => setTimeout(r, 50)); if (read(root).length) return read(root); dots = findDots(); }
+    if (!dots) {
+      const bar = root.closest('[data-nxt-toolbar]') || root.parentElement;
+      const wider = bar && bar !== root ? fromReact(bar) : [];
+      if (wider.length) return wider;
+      console.warn('[nxt-qc] No tags shown in the header, and none found behind it', root);
+      return [];
+    }
     const added = [];
     const mo = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) added.push(n); });
     mo.observe(document.body, { childList: true, subtree: true });
@@ -76,7 +110,9 @@ const nxtTags = (() => {
     for (let t = 0; t < 60 && !names.length; t++) {   // the hover card opens after a short delay
       await new Promise((r) => setTimeout(r, 50));
       const seen = new Set();
-      for (const n of added) {
+      // New nodes, plus any hover card that was already open (it isn't added again)
+      const pops = [...document.querySelectorAll('[data-radix-popper-content-wrapper], [data-radix-hover-card-content], [role="dialog"][data-state="open"]')];
+      for (const n of [...added, ...pops]) {
         if (!n.isConnected || root.contains(n)) continue;
         for (const leaf of [n, ...n.querySelectorAll('*')]) {
           if (leaf.children.length) continue;
@@ -89,7 +125,11 @@ const nxtTags = (() => {
     clearInterval(nudge);
     mo.disconnect();
     fire(dots, ['pointerout', 'pointerleave', 'mouseout', 'mouseleave']);
-    if (names.length) cache.set(root, { names, at: Date.now() });
+    if (names.length) {
+      cache.set(root, { names, at: Date.now() });
+      const t = titleOf(root);
+      if (t) byTitle.set(t, { names, at: Date.now() });
+    }
     return names;
   }
   return { read, reveal };
@@ -1441,20 +1481,19 @@ const nxtTags = (() => {
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
     if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
+        e.metaKey === CONFIG.meta && !e.shiftKey) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return qcNext();
     }
     if (e.code === CONFIG.fixKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
+        e.metaKey === CONFIG.meta && !e.shiftKey) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return runCorrections();
     }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.metaKey !== CONFIG.meta) return;
-    if (isTyping(document.activeElement)) return;
     e.preventDefault();
     e.stopPropagation();
     if (waiting) { skipWait = true; status.busy('Skipping the wait'); return; }
@@ -2146,20 +2185,19 @@ const nxtTags = (() => {
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
     if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        !e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+        !e.shiftKey && e.metaKey === CONFIG.meta) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return approveAndNext();
     }
     if (e.code === CONFIG.scriptKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        !e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+        !e.shiftKey && e.metaKey === CONFIG.meta) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return openScriptTab();
     }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.shiftKey !== CONFIG.shift || e.metaKey !== CONFIG.meta) return;
-    if (isTyping(document.activeElement)) return;
     e.preventDefault();
     e.stopPropagation();
     approveAndNext(false);   // same as Ctrl+Option+D (updates are published first), minus the next item
