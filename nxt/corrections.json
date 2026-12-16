@@ -840,7 +840,14 @@
     "Cesnog": "Cessnock",
     "Cessknock": "Cessnock",
     "Sesnock": "Cessnock",
-    "Cessnoch": "Cessnock"
+    "Cessnoch": "Cessnock",
+    "Mururundi": "Murrurundi",
+    "Mururrundi": "Murrurundi",
+    "Murrurrundi": "Murrurundi",
+    "Mururundy": "Murrurundi",
+    "Mooroorundi": "Murrurundi",
+    "Murrarrundi": "Murrurundi",
+    "Murrurundie": "Murrurundi"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
