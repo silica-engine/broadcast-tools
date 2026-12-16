@@ -853,8 +853,7 @@
     "Wool Brook": "Woolbrook",
     "Wolbrook": "Woolbrook",
     "Woolbrooke": "Woolbrook",
-    "Woollbrook": "Woolbrook",
-    "Corindee": "Corindi"
+    "Woollbrook": "Woolbrook"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
