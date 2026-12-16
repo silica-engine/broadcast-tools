@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.32
+// @version      1.33
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -1624,7 +1624,7 @@ const nxtTags = (() => {
     fromColumn: 'FOR QC APPROVAL',
     toColumn: 'APPROVED',
     scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS)
-    scriptColumn: 'COMPLETED EDITS',
+    scriptColumns: ['COMPLETED EDITS', 'COMPLETE'],   // the column's name differs between storyboards – first one found wins
     locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT'],
     skipTags: ['SOT'],      // cards with these tags are never moved (and don't count as a second match)
     rememberMs: 60000,      // a noted asset is only used on the storyboard for this long (then press from the asset again)
@@ -1794,28 +1794,30 @@ const nxtTags = (() => {
     const back = location.href;
     let moved = false;
     try {
-      if (!columnCount(CONFIG.scriptColumn) || assetToolbar()) {
+      const colName = () => CONFIG.scriptColumns.find((c) => columnCount(c)) || null;
+      if (!colName() || assetToolbar()) {
         await nxtTags.reveal(assetToolbar());
         const target = currentTarget();
         if (target.error) return toast(target.error, true);
         if (!target.location) return toast(`⚠ This item has no location tag (${CONFIG.locations.join(', ')})`, true);
         remember(target);
         if (target.closer && !await backToScript(target.title)) return;
-        if (!columnCount(CONFIG.scriptColumn)) {
+        if (!colName()) {
           if (!await goToStoryboard()) return;
           moved = true;
         }
       }
       const target = recall() || currentTarget();
       if (!target || !target.location) return toast('Open the item you\'re QC-ing and press Ctrl+Option+T there', true);
-      const n = columnCount(CONFIG.scriptColumn);
-      if (n !== 1) return toast(n ? `⚠ ${n} "${CONFIG.scriptColumn}" columns on screen – open just the one storyboard` : `No "${CONFIG.scriptColumn}" column on this storyboard`, true);
+      const cname = colName() || CONFIG.scriptColumns.join('" or "');
+      const n = columnCount(cname);
+      if (n !== 1) return toast(n ? `⚠ ${n} "${cname}" columns on screen – open just the one storyboard` : `No "${cname}" column on this storyboard`, true);
       // Scripts only – the column can also hold the media item with the same title and tag
       const isScriptCard = (c) => !!c.querySelector('[data-script-thumbnail], [data-icon="lu-text"]');
-      const cards = matching(findColumn(CONFIG.scriptColumn), target.location).filter(isScriptCard);
-      if (!cards.length) return toast(`⚠ No script tagged ${target.location} in "${CONFIG.scriptColumn}"`, true);
+      const cards = matching(findColumn(cname), target.location).filter(isScriptCard);
+      if (!cards.length) return toast(`⚠ No script tagged ${target.location} in "${cname}"`, true);
       if (cards.length > 1) {
-        return toast(`⚠ ${cards.length} scripts tagged ${target.location} in "${CONFIG.scriptColumn}" – open the right one yourself:\n` +
+        return toast(`⚠ ${cards.length} scripts tagged ${target.location} in "${cname}" – open the right one yourself:\n` +
           cards.map((c) => '• ' + cardTitle(c).slice(0, 70)).join('\n'), true);
       }
       const card = cards[0];
@@ -1828,7 +1830,7 @@ const nxtTags = (() => {
       if (!hit) return toast(`Couldn't find the header of "${name.slice(0, 50)}" – open it yourself`, true);
       log('Opening:', name);
       mouse(hit, ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']);
-      if (!await waitFor(opened, 4000)) return toast(`Couldn't open "${name.slice(0, 50)}" – open it yourself from "${CONFIG.scriptColumn}"`, true);
+      if (!await waitFor(opened, 4000)) return toast(`Couldn't open "${name.slice(0, 50)}" – open it yourself from "${cname}"`, true);
       status.done(`Opened ${name.slice(0, 40)}`);
     } catch (err) {
       forget();
