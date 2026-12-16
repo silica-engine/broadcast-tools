@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.30
+// @version      1.31
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -1472,20 +1472,19 @@ const nxtTags = (() => {
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
     if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
+        e.metaKey === CONFIG.meta && !e.shiftKey) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return qcNext();
     }
     if (e.code === CONFIG.fixKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        e.metaKey === CONFIG.meta && !e.shiftKey && !isTyping(document.activeElement)) {
+        e.metaKey === CONFIG.meta && !e.shiftKey) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return runCorrections();
     }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.metaKey !== CONFIG.meta) return;
-    if (isTyping(document.activeElement)) return;
     e.preventDefault();
     e.stopPropagation();
     if (waiting) { skipWait = true; status.busy('Skipping the wait'); return; }
@@ -2177,20 +2176,19 @@ const nxtTags = (() => {
   document.addEventListener('keydown', (e) => {
     if (!e.isTrusted) return;
     if (e.code === CONFIG.qcKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        !e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+        !e.shiftKey && e.metaKey === CONFIG.meta) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return approveAndNext();
     }
     if (e.code === CONFIG.scriptKey && e.altKey === CONFIG.alt && e.ctrlKey === CONFIG.ctrl &&
-        !e.shiftKey && e.metaKey === CONFIG.meta && !isTyping(document.activeElement)) {
+        !e.shiftKey && e.metaKey === CONFIG.meta) {   // Ctrl+Option types nothing, so this works in text boxes too
       e.preventDefault();
       e.stopPropagation();
       return openScriptTab();
     }
     if (e.code !== CONFIG.key || e.altKey !== CONFIG.alt || e.ctrlKey !== CONFIG.ctrl ||
         e.shiftKey !== CONFIG.shift || e.metaKey !== CONFIG.meta) return;
-    if (isTyping(document.activeElement)) return;
     e.preventDefault();
     e.stopPropagation();
     approveAndNext(false);   // same as Ctrl+Option+D (updates are published first), minus the next item
