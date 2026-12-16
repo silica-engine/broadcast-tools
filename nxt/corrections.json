@@ -810,14 +810,7 @@
     "Nikkos Vergus": "Nikos Vergos",
     "Nikkos Burgess": "Nikos Vergos",
     "Nikkos Bergos": "Nikos Vergos",
-    "Nikkos Vurgos": "Nikos Vergos",
-    "Nicholas Burgos": "Nikos Vergos",
-    "Nicholas Vergos": "Nikos Vergos",
-    "Nicholas Virgos": "Nikos Vergos",
-    "Nicholas Vergus": "Nikos Vergos",
-    "Nicholas Burgess": "Nikos Vergos",
-    "Nicholas Bergos": "Nikos Vergos",
-    "Nicholas Vurgos": "Nikos Vergos"
+    "Nikkos Vurgos": "Nikos Vergos"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
