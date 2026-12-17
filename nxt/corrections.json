@@ -886,7 +886,14 @@
     "Weewa": "Wee Waa",
     "Wee Wa": "Wee Waa",
     "Wee-Waa": "Wee Waa",
-    "Weewah": "Wee Waa"
+    "Weewah": "Wee Waa",
+    "Merriwhore": "Merriwa",
+    "Meriwhore": "Merriwa",
+    "Merriwhaw": "Merriwa",
+    "Merriwore": "Merriwa",
+    "Merriwor": "Merriwa",
+    "Merriwah": "Merriwa",
+    "Meriwah": "Merriwa"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
