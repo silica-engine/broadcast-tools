@@ -907,7 +907,17 @@
     "Yarowick": "Yarrowyck",
     "Yarrow Wick": "Yarrowyck",
     "Yarrowyk": "Yarrowyck",
-    "Yarowyck": "Yarrowyck"
+    "Yarowyck": "Yarrowyck",
+    "Moorwollongbar": "Murwillumbah",
+    "Moorwollongba": "Murwillumbah",
+    "Moorwollongbah": "Murwillumbah",
+    "Murwollongbar": "Murwillumbah",
+    "Murwollongbah": "Murwillumbah",
+    "Moorwillongbar": "Murwillumbah",
+    "Moorwolongbar": "Murwillumbah",
+    "Moorwollumbar": "Murwillumbah",
+    "Moorwollumbah": "Murwillumbah",
+    "Murwollumbar": "Murwillumbah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
