@@ -900,7 +900,14 @@
     "Boolaru": "Boolaroo",
     "Bularu": "Boolaroo",
     "Boollaroo": "Boolaroo",
-    "Bulla Roo": "Boolaroo"
+    "Bulla Roo": "Boolaroo",
+    "Yarrowwick": "Yarrowyck",
+    "Yarrowick": "Yarrowyck",
+    "Yarrowik": "Yarrowyck",
+    "Yarowick": "Yarrowyck",
+    "Yarrow Wick": "Yarrowyck",
+    "Yarrowyk": "Yarrowyck",
+    "Yarowyck": "Yarrowyck"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
