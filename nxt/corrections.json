@@ -893,7 +893,14 @@
     "Merriwore": "Merriwa",
     "Merriwor": "Merriwa",
     "Merriwah": "Merriwa",
-    "Meriwah": "Merriwa"
+    "Meriwah": "Merriwa",
+    "Bullaroo": "Boolaroo",
+    "Bularoo": "Boolaroo",
+    "Bullaru": "Boolaroo",
+    "Boolaru": "Boolaroo",
+    "Bularu": "Boolaroo",
+    "Boollaroo": "Boolaroo",
+    "Bulla Roo": "Boolaroo"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
