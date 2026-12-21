@@ -1625,7 +1625,7 @@ const nxtTags = (() => {
     toColumn: 'APPROVED',
     scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS)
     scriptColumns: ['COMPLETED EDITS', 'COMPLETE'],   // the column's name differs between storyboards – first one found wins
-    locations: ['NET', 'QLD', 'NTT', 'NNSW', 'SNSW', 'WNW', 'VIC', 'TAS', 'SA', 'CNS', 'TSV', 'MAK', 'ROK', 'HBY', 'MCY', 'TWM', 'LGC', 'TAM', 'CHT', 'PMQ', 'TAR', 'NEW', 'CEC', 'ORG', 'WAG', 'GFH', 'CAN', 'WOL', 'MIL', 'BAL', 'BEN', 'SHP', 'ALB', 'TRG', 'LAU', 'HOB', 'MTG', 'RIV', 'RWA', 'SPORT'],
+    locations: ['NET', 'QLD', 'NTT', 'NNSW', 'SNSW', 'WNW', 'VIC', 'TAS', 'SA', 'CNS', 'TSV', 'MAK', 'ROK', 'HBY', 'MCY', 'TWM', 'LGC', 'TAM', 'CHT', 'PMQ', 'TAR', 'NEW', 'CEC', 'ORG', 'WAG', 'GFH', 'CAN', 'WOL', 'MIL', 'BAL', 'BEN', 'SHP', 'ALB', 'TRG', 'LAU', 'HOB', 'MTG', 'RIV', 'RWA'],
     skipTags: ['SOT'],      // cards with these tags are never moved (and don't count as a second match)
     rememberMs: 60000,      // a noted asset is only used on the storyboard for this long (then press from the asset again)
     timeoutMs: 4000,

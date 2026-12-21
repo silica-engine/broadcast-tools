@@ -17,7 +17,7 @@
   const CONFIG = {
     key: 'KeyR',
     alt: true, ctrl: true, shift: false, meta: false,   // Ctrl+Option+R (alt = Option on Mac)
-    locations: ['NET', 'QLD', 'NTT', 'NNSW', 'SNSW', 'WNW', 'VIC', 'TAS', 'SA', 'CNS', 'TSV', 'MAK', 'ROK', 'HBY', 'MCY', 'TWM', 'LGC', 'TAM', 'CHT', 'PMQ', 'TAR', 'NEW', 'CEC', 'ORG', 'WAG', 'GFH', 'CAN', 'WOL', 'MIL', 'BAL', 'BEN', 'SHP', 'ALB', 'TRG', 'LAU', 'HOB', 'MTG', 'RIV', 'RWA', 'SPORT'],
+    locations: ['NET', 'QLD', 'NTT', 'NNSW', 'SNSW', 'WNW', 'VIC', 'TAS', 'SA', 'CNS', 'TSV', 'MAK', 'ROK', 'HBY', 'MCY', 'TWM', 'LGC', 'TAM', 'CHT', 'PMQ', 'TAR', 'NEW', 'CEC', 'ORG', 'WAG', 'GFH', 'CAN', 'WOL', 'MIL', 'BAL', 'BEN', 'SHP', 'ALB', 'TRG', 'LAU', 'HOB', 'MTG', 'RIV', 'RWA'],
     skipTags: ['SOT'],                  // never moved, never counted
     txTypeTags: ['INTRO', 'STUDIO'],
     scriptIcon: 'lu-text',              // icon by a Script's / TX asset's title on its card    // a TX asset carries one of these; the Script carries none
