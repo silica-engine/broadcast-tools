@@ -925,7 +925,19 @@
     "Mowillumbar": "Murwillumbah",
     "Mowilumbah": "Murwillumbah",
     "Mowoolambar": "Murwillumbah",
-    "Mowollambar": "Murwillumbah"
+    "Mowollambar": "Murwillumbah",
+    "Wombrill": "Wamberal",
+    "Wombril": "Wamberal",
+    "Wambrill": "Wamberal",
+    "Wombrell": "Wamberal",
+    "Nullumboy": "Nhulunbuy",
+    "Nulunbuy": "Nhulunbuy",
+    "Nullunbuy": "Nhulunbuy",
+    "Nhullunbuy": "Nhulunbuy",
+    "Nulumboy": "Nhulunbuy",
+    "Nullumbuy": "Nhulunbuy",
+    "Nhulumboy": "Nhulunbuy",
+    "Nullunboy": "Nhulunbuy"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
