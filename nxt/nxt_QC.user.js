@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.33
+// @version      1.35
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -1625,7 +1625,7 @@ const nxtTags = (() => {
     toColumn: 'APPROVED',
     scriptKey: 'KeyT',          // Ctrl+Option+T: open the item's script (its card in COMPLETED EDITS)
     scriptColumns: ['COMPLETED EDITS', 'COMPLETE'],   // the column's name differs between storyboards – first one found wins
-    locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT'],
+    locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT', 'NTT'],
     skipTags: ['SOT'],      // cards with these tags are never moved (and don't count as a second match)
     rememberMs: 60000,      // a noted asset is only used on the storyboard for this long (then press from the asset again)
     timeoutMs: 4000,
@@ -2324,19 +2324,21 @@ const nxtTags = (() => {
     destination: 'ARKHUB - Updates / News Content',
     publishAllLabel: 'Publish All',
 
-    // Name: UNWINB + region letter + bulletin code + YYMMDD, e.g. UNWINBW2000A261124
-    prefix: 'UNWINB',
-    // Region tag → letter (the media title is only used if the tags don't say)
-    // LGC (Lismore / Gold Coast) publishes as L, then again as G – see secondPublish
-    regions: { CEC: 'E', NEW: 'W', TAM: 'T', CHT: 'C', LGC: 'L', LIS: 'L' },
-    // Gold Coast has no media of its own: LIS is published a second time with this letter
-    secondPublish: { L: 'G' },
+    // Name: UNWIN + region letters + bulletin code + YYMMDD, e.g. UNWINBW2000A261124, UNWINDW2130A261221 (NT)
+    prefix: 'UNWIN',
+    // Region tag → letters (the media title is only used if the tags don't say)
+    // LGC (Lismore / Gold Coast) publishes as BL, then again as BG – see secondPublish
+    regions: { CEC: 'BE', NEW: 'BW', TAM: 'BT', CHT: 'BC', LGC: 'BL', LIS: 'BL', NTT: 'DW' },
+    // Gold Coast has no media of its own: LIS is published a second time with these letters
+    secondPublish: { BL: 'BG' },
+    // Regions whose bulletin code differs in the name (the duration check still uses the rule's own code)
+    regionCodes: { DW: { '2100A': '2130A', '2100B': '2130A' } },   // NT's 2100 update is named 2130A
     // Bulletin – first rule that matches wins. A rule matches if the media has ALL its `tags`,
     // or (when tags don't decide it) if the title matches ALL its `title` patterns.
     // `letter` on a rule fixes the region letter (network-wide promos: one version, no region, no second publish).
     // `seconds` is how long that update must be – the script stops and asks if it's off by more than 1 frame.
     bulletins: [
-      { title: [/\b1650\b/], code: '1650A', letter: 'N', seconds: 30 },          // 1650 promo – network-wide, one version
+      { title: [/\b1650\b/], code: '1650A', letter: 'BN', seconds: 30 },          // 1650 promo – network-wide, one version
       { title: [/\b1720\b/], code: '1720A', seconds: 15 },
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A', seconds: 60 },   // 60-second 2100 updates (not running at the moment)
       { title: [/\b2100\b/], code: '2100B', seconds: 50 },                      // 50-second 2100 updates
@@ -2489,8 +2491,9 @@ const nxtTags = (() => {
       code = await pick('Which bulletin?', codes.map((c) => ({ label: c, value: c })));
       if (!code) return null;
     }
-    return { title, letter, code, name: CONFIG.prefix + letter + code + yymmdd() };
+    return { title, letter, code, name: pubName(letter, code) };
   }
+  const pubName = (letter, code) => CONFIG.prefix + letter + ((CONFIG.regionCodes[letter] || {})[code] || code) + yymmdd();
 
   // ---- Duration check ----
   // The duration box at the bottom-right of the player (HH:MM:SS.FF). On a dashboard there can be
@@ -2798,7 +2801,7 @@ const r = el.getBoundingClientRect();
     if (!await checkDuration(target.code)) return false;
     const letters = [target.letter, ...(CONFIG.secondPublish[target.letter] ? [CONFIG.secondPublish[target.letter]] : [])];
     for (let i = 0; i < letters.length; i++) {
-      const t = { ...target, letter: letters[i], name: CONFIG.prefix + letters[i] + target.code + yymmdd() };
+      const t = { ...target, letter: letters[i], name: pubName(letters[i], target.code) };
       if (i && !await backToMedia(title)) { toast(`Couldn't get back to the media for ${t.name} – nothing more published`, true); return false; }
       if (!await openPublishPage(t, title)) return false;
       const btn = findPublishAll();
@@ -2817,7 +2820,7 @@ const r = el.getBoundingClientRect();
       await sleep(1000);   // stay on the publish page a moment so you can see it went through
     }
     if (!await backToMedia(title)) { toast('Published, but couldn\'t get back to the media – approve it with Ctrl+Option+A', true); return false; }
-    status.done('Published ' + letters.map((l) => CONFIG.prefix + l + target.code).join(' + '), 2500);
+    status.done('Published ' + letters.map((l) => pubName(l, target.code).slice(0, -6)).join(' + '), 2500);
     return true;
   }
 
