@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt Studio Record
 // @namespace    nxt.tools
-// @version      2.5
+// @version      2.6
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_Studio_Record.user.js
 // @description  After studio recordings, press Ctrl+Option+R (Ctrl+Alt+R on Windows) in the gallery. For each story in the studio sections it opens the storyboard (Used In), and if the story has a STUDIO OUTPUT clip moves the Script to COMPLETED EDITS and the TX asset to FOR QC APPROVAL, comes back and removes the story from the gallery. Stops on anything odd
@@ -17,7 +17,7 @@
   const CONFIG = {
     key: 'KeyR',
     alt: true, ctrl: true, shift: false, meta: false,   // Ctrl+Option+R (alt = Option on Mac)
-    locations: ['NNSW', 'TAM', 'NEW', 'CEC', 'TAR', 'PMQ', 'LGC', 'CHT', 'NTT'],
+    locations: ['NET', 'QLD', 'NTT', 'NNSW', 'SNSW', 'WNW', 'VIC', 'TAS', 'SA', 'CNS', 'TSV', 'MAK', 'ROK', 'HBY', 'MCY', 'TWM', 'LGC', 'TAM', 'CHT', 'PMQ', 'TAR', 'NEW', 'CEC', 'ORG', 'WAG', 'GFH', 'CAN', 'WOL', 'MIL', 'BAL', 'BEN', 'SHP', 'ALB', 'TRG', 'LAU', 'HOB', 'MTG', 'RIV', 'RWA'],
     skipTags: ['SOT'],                  // never moved, never counted
     txTypeTags: ['INTRO', 'STUDIO'],
     scriptIcon: 'lu-text',              // icon by a Script's / TX asset's title on its card    // a TX asset carries one of these; the Script carries none
