@@ -917,7 +917,15 @@
     "Moorwolongbar": "Murwillumbah",
     "Moorwollumbar": "Murwillumbah",
     "Moorwollumbah": "Murwillumbah",
-    "Murwollumbar": "Murwillumbah"
+    "Murwollumbar": "Murwillumbah",
+    "Mowillambar": "Murwillumbah",
+    "Mowillamba": "Murwillumbah",
+    "Mowillambah": "Murwillumbah",
+    "Mowillumbah": "Murwillumbah",
+    "Mowillumbar": "Murwillumbah",
+    "Mowilumbah": "Murwillumbah",
+    "Mowoolambar": "Murwillumbah",
+    "Mowollambar": "Murwillumbah"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
