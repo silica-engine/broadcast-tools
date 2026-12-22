@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.36
+// @version      1.37
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -200,8 +200,9 @@ const nxtTags = (() => {
     qcMultiTag: /\bPLAYOFFS?\b/i,   // items with this tag hold several clips – only the first is captioned
     updateTag: /\bUPDATES?\b/i,      // QC treats an opened media item as an update only with this tag
     // Updates (media rows): cut to the bulletin's length first by typing it over the duration box.
-    // Same lengths as the QC script – keep the two in step. First title match wins.
+    // Same lengths as the QC script – keep the two in step. First match wins; `region` = only items with that tag.
     updateLengths: [
+      { region: 'NTT', title: [/\b21[03]0\b/], seconds: 60 },   // Darwin: only the 60-second 2130A for now
       { title: [/\b1650\b/], seconds: 30 },
       { title: [/\b1720\b/], seconds: 15 },
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], seconds: 60 },
@@ -1275,7 +1276,9 @@ const nxtTags = (() => {
   // Returns null when done, or a message saying why it stopped
   async function cutToLength(title) {
     await holdIfAway();
-    const rule = CONFIG.updateLengths.find((r) => r.title.every((re) => re.test(title)));
+    const tags = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].filter(visible)
+      .flatMap((tb) => nxtTags.read(tb.closest('[data-nxt-toolbar]') || tb.parentElement));
+    const rule = CONFIG.updateLengths.find((r) => (!r.region || tags.includes(r.region)) && r.title.every((re) => re.test(title)));
     if (!rule) return `Couldn't tell which bulletin "${title}" is for, so its length wasn't set`;
     const want = rule.seconds * CONFIG.fps, tc = toTimecode(want);
     const field = await waitFor(findDurationField);
@@ -2324,20 +2327,26 @@ const nxtTags = (() => {
     destination: 'ARKHUB - Updates / News Content',
     publishAllLabel: 'Publish All',
 
-    // Name: UNWIN + region letters + bulletin code + YYMMDD, e.g. UNWINBW2000A261124, UNWINDW2130A261221 (NT)
+    // Name: UNWIN + region letters + bulletin code + YYMMDD, e.g. UNWINBW2000A261124, UNWINDW2130A261221 (Darwin)
     prefix: 'UNWIN',
     // Region tag → letters (the media title is only used if the tags don't say)
     // LGC (Lismore / Gold Coast) publishes as BL, then again as BG – see secondPublish
     regions: { CEC: 'BE', NEW: 'BW', TAM: 'BT', CHT: 'BC', LGC: 'BL', LIS: 'BL', NTT: 'DW' },
     // Gold Coast has no media of its own: LIS is published a second time with these letters
     secondPublish: { BL: 'BG' },
-    // Regions whose bulletin code differs in the name (the duration check still uses the rule's own code)
-    regionCodes: { DW: { '2100A': '2130A', '2100B': '2130A' } },   // NT's 2100 update is named 2130A
+    // Key numbers must each be checked by Alex – never assume one. A region listed here has ONLY these codes,
+    // and a code listed in regionOnlyCodes is only used for that region. Anything else stops with a message.
+    keyNumbers: { DW: ['1720A', '2130A'] },   // Darwin (Alex, 2026-12-22)
+    regionOnlyCodes: { '2130A': 'DW' },
     // Bulletin – first rule that matches wins. A rule matches if the media has ALL its `tags`,
     // or (when tags don't decide it) if the title matches ALL its `title` patterns.
     // `letter` on a rule fixes the region letter (network-wide promos: one version, no region, no second publish).
     // `seconds` is how long that update must be – the script stops and asks if it's off by more than 1 frame.
+    // `region` limits a rule to media with that tag (put these first). `error` stops with that message.
+    // For 21XX updates the final letter is tied to the length: A = 60 s, B = 50 s.
     bulletins: [
+      { region: 'NTT', tags: ['WEATHER'], title: [/\bWEATHER\b/i], error: '⚠ Darwin has no weather key number yet – nothing filled in' },
+      { region: 'NTT', title: [/\b21[03]0\b/], code: '2130A', seconds: 60 },   // Darwin: only the 60-second update for now
       { title: [/\b1650\b/], code: '1650A', letter: 'BN', seconds: 30 },          // 1650 promo – network-wide, one version
       { title: [/\b1720\b/], code: '1720A', seconds: 15 },
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A', seconds: 60 },   // 60-second 2100 updates (not running at the moment)
@@ -2429,9 +2438,11 @@ const nxtTags = (() => {
     for (const [code, letter] of Object.entries(CONFIG.regions)) if (new RegExp(`^${code}\\b`).test(title)) return letter;
     return null;
   };
-  const bulletinRule = (tags, title) =>
-    CONFIG.bulletins.find((b) => b.tags && b.tags.every((t) => tags.includes(t))) ||
-    CONFIG.bulletins.find((b) => b.title && b.title.every((re) => re.test(title))) || null;
+  const bulletinRule = (tags, title) => {
+    const rules = CONFIG.bulletins.filter((b) => !b.region || tags.includes(b.region));
+    return rules.find((b) => b.tags && b.tags.every((t) => tags.includes(t))) ||
+      rules.find((b) => b.title && b.title.every((re) => re.test(title))) || null;
+  };
 
   // Number picker in a toast; resolves with the chosen value, or null on Escape / timeout
   function pick(question, options) {
@@ -2463,6 +2474,7 @@ const nxtTags = (() => {
     if (!tags) return { error: 'Couldn\'t find the media\'s header – nothing filled in' };
     log('Tags:', tags);
     const rule = bulletinRule(tags, title);
+    if (rule && rule.error) return { error: rule.error };
     const next = ssGet(SS_NEXT);
     let letter;
     if (rule && rule.letter) {
@@ -2487,13 +2499,17 @@ const nxtTags = (() => {
     }
     let code = rule ? rule.code : null;
     if (!code) {
-      const codes = [...new Set(CONFIG.bulletins.map((b) => b.code))];
+      const codes = [...new Set(CONFIG.bulletins.map((b) => b.code).filter(Boolean))].filter((c) => keyNumberOk(letter, c));
       code = await pick('Which bulletin?', codes.map((c) => ({ label: c, value: c })));
       if (!code) return null;
     }
+    if (!keyNumberOk(letter, code)) return { error: `⚠ No checked key number for ${CONFIG.prefix + letter + code} – nothing filled in` };
     return { title, letter, code, name: pubName(letter, code) };
   }
-  const pubName = (letter, code) => CONFIG.prefix + letter + ((CONFIG.regionCodes[letter] || {})[code] || code) + yymmdd();
+  const keyNumberOk = (letter, code) =>
+    (!CONFIG.keyNumbers[letter] || CONFIG.keyNumbers[letter].includes(code)) &&
+    (!CONFIG.regionOnlyCodes[code] || CONFIG.regionOnlyCodes[code] === letter);
+  const pubName = (letter, code) => CONFIG.prefix + letter + code + yymmdd();
 
   // ---- Duration check ----
   // The duration box at the bottom-right of the player (HH:MM:SS.FF). On a dashboard there can be
@@ -2669,7 +2685,7 @@ const r = el.getBoundingClientRect();
     const field = await waitFor(findNameField, CONFIG.pageTimeoutMs);
     if (!field) return toast(`Couldn't find the name field – type ${target.name} yourself`, true);
     await sleep(CONFIG.stepDelayMs);
-    if (norm(field.value) && norm(field.value) !== title && !/^UNWINB/.test(field.value)) {
+    if (norm(field.value) && norm(field.value) !== title && !/^UNWIN[A-Z]{2}\d/.test(field.value)) {
       return toast(`This publish form is for "${norm(field.value)}", but the name was worked out for "${title}" – press the hotkey again from the media`, true);
     }
     setValue(field, target.name);
