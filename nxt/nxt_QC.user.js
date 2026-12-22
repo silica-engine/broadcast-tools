@@ -2334,6 +2334,10 @@ const nxtTags = (() => {
     regions: { CEC: 'BE', NEW: 'BW', TAM: 'BT', CHT: 'BC', LGC: 'BL', LIS: 'BL', NTT: 'DW' },
     // Gold Coast has no media of its own: LIS is published a second time with these letters
     secondPublish: { BL: 'BG' },
+    // Key numbers must each be checked by Alex – never assume one. A region listed here has ONLY these codes,
+    // and a code listed in regionOnlyCodes is only used for that region. Anything else stops with a message.
+    keyNumbers: { DW: ['1720A', '2130A'] },   // Darwin (Alex, 2026-12-22)
+    regionOnlyCodes: { '2130A': 'DW' },
     // Bulletin – first rule that matches wins. A rule matches if the media has ALL its `tags`,
     // or (when tags don't decide it) if the title matches ALL its `title` patterns.
     // `letter` on a rule fixes the region letter (network-wide promos: one version, no region, no second publish).
@@ -2495,12 +2499,16 @@ const nxtTags = (() => {
     }
     let code = rule ? rule.code : null;
     if (!code) {
-      const codes = [...new Set(CONFIG.bulletins.map((b) => b.code).filter(Boolean))];
+      const codes = [...new Set(CONFIG.bulletins.map((b) => b.code).filter(Boolean))].filter((c) => keyNumberOk(letter, c));
       code = await pick('Which bulletin?', codes.map((c) => ({ label: c, value: c })));
       if (!code) return null;
     }
+    if (!keyNumberOk(letter, code)) return { error: `⚠ No checked key number for ${CONFIG.prefix + letter + code} – nothing filled in` };
     return { title, letter, code, name: pubName(letter, code) };
   }
+  const keyNumberOk = (letter, code) =>
+    (!CONFIG.keyNumbers[letter] || CONFIG.keyNumbers[letter].includes(code)) &&
+    (!CONFIG.regionOnlyCodes[code] || CONFIG.regionOnlyCodes[code] === letter);
   const pubName = (letter, code) => CONFIG.prefix + letter + code + yymmdd();
 
   // ---- Duration check ----
