@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.38
+// @version      1.39
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -1074,14 +1074,18 @@ const nxtTags = (() => {
   }
 
   // ---- QC flow (Ctrl+Option+N) ----
-  // The list: whatever asset list is open (each person's QC bookmark differs). Rows are virtualised,
-  // so order them by their position rather than DOM order.
-  const listRows = () => [...document.querySelectorAll('[data-row-container]')]
+  // The list: whatever asset list is open (each person's QC bookmark differs), in List or Grid view.
+  // A "row" below is a list row or a grid tile. Both are virtualised, so order them by their position
+  // rather than DOM order: top to bottom, then left to right along a line of tiles.
+  const TILE = '[data-asset-tile]';
+  const listRows = () => [...document.querySelectorAll(`[data-row-container], [class*="components__StyledBrowser"] ${TILE}`)]
     .filter((r) => visible(r) && !r.closest('[data-nxt-board-item-container]'))
-    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    .map((r) => ({ r, box: r.getBoundingClientRect() }))
+    .sort((a, b) => (Math.abs(a.box.top - b.box.top) > 2 ? a.box.top - b.box.top : a.box.left - b.box.left))
+    .map(({ r }) => r);
   // Each person's list can show different columns in a different order, so nothing is read from a fixed
   // column: a row is only matched by its thumbnail, its open-in-editor flag, or a cell's exact text.
-  const rowCells = (r) => [...r.querySelectorAll('[class*="cell__ContentWrapper"]')].map((c) => norm(c.textContent));
+  const rowCells = (r) => [...r.querySelectorAll('[class*="cell__ContentWrapper"], [class*="asset-tile__Title"]')].map((c) => norm(c.textContent));
   const rowHasText = (r, text) => !!text && rowCells(r).includes(text);
   const headerTitles = () => [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"] [class*="toolbar__Title"] textarea')]
     .filter(visible).map((t) => norm(t.value).replace(/^\*\s*/, ''));
@@ -1101,7 +1105,8 @@ const nxtTags = (() => {
     return null;
   };
   const rowKey = (r) => {
-    const id = reactKey(r);
+    // A grid tile carries the item's id outright
+    const id = r.matches(TILE) ? 'id:' + r.getAttribute('data-asset-tile') : reactKey(r);
     if (id) return id;
     const img = r.querySelector('img[src]');
     // The thumbnail's address can gain a different ?size/cache part between renders – only its path counts
@@ -1137,7 +1142,8 @@ const nxtTags = (() => {
   // Read the script (a Lexical editor) without touching it, and find its event blocks
   // Only the opened item's own script: other panels (a rundown, a second script, a dashboard) can hold
   // script editors too, and nested editors inside the script aren't separate scripts.
-  const lexOf = (el) => (el.wrappedJSObject || el).__lexicalEditor;
+  // Grid view draws each script's thumbnail with a small read-only editor – those are never the open script.
+  const lexOf = (el) => (el.closest('[data-script-thumbnail]') ? null : (el.wrappedJSObject || el).__lexicalEditor);
   function scriptScope() {
     const tbs = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].filter(visible);
     const tb = tbs.find((t) => norm(t.querySelector('[class*="toolbar__Title"] textarea')?.value).replace(/^\*\s*/, '') === qcTitle) || tbs[0];
