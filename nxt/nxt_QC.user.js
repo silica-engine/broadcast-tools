@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.37
+// @version      1.38
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -208,6 +208,7 @@ const nxtTags = (() => {
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], seconds: 60 },
       { title: [/\b2100\b/], seconds: 50 },
       { title: [/\bWEATHER\b/i], seconds: 30 },
+      { title: [/\bNEXT\s*PROMO\b/i], seconds: 15 },   // the 1720 when the title doesn't say 1720
     ],
     fps: 50,
     durationToleranceFrames: 1,   // nxt often lands a frame off (30 s shows as 29.49) – that's fine
@@ -2352,6 +2353,7 @@ const nxtTags = (() => {
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A', seconds: 60 },   // 60-second 2100 updates (not running at the moment)
       { title: [/\b2100\b/], code: '2100B', seconds: 50 },                      // 50-second 2100 updates
       { tags: ['WEATHER'], title: [/\bWEATHER\b/i], code: '2000A', seconds: 30 },
+      { title: [/\bNEXT\s*PROMO\b/i], code: '1720A', seconds: 15 },   // the 1720 when the title doesn't say 1720 (after the others, so a title naming another bulletin wins)
     ],
     fps: 50,                 // everything is 50p
     durationToleranceFrames: 1,
