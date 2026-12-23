@@ -951,7 +951,8 @@
     "Bullidilah": "Bulahdelah",
     "Bullidilla": "Bulahdelah",
     "Bulli Dila": "Bulahdelah",
-    "Bullydila": "Bulahdelah"
+    "Bullydila": "Bulahdelah",
+    "Warboys": "Worboys"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
