@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.39
+// @version      1.40
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -135,6 +135,9 @@ const nxtTags = (() => {
   return { read, reveal };
 })();
 
+// A region-only rule applies when the item carries that region's tag, or its title names it (e.g. "… - NTT 60 SEC …")
+const inRegion = (region, tags, title) => tags.includes(region) || new RegExp(`\\b${region}\\b`).test(title);
+
 (function () {
   'use strict';
 
@@ -202,7 +205,7 @@ const nxtTags = (() => {
     // Updates (media rows): cut to the bulletin's length first by typing it over the duration box.
     // Same lengths as the QC script – keep the two in step. First match wins; `region` = only items with that tag.
     updateLengths: [
-      { region: 'NTT', title: [/\b21[03]0\b/], seconds: 60 },   // Darwin: only the 60-second 2130A for now
+      { region: 'NTT', title: [/\b21[03]0\b|\b60\s*SECS?\b/i], seconds: 60 },   // Darwin: only the 60-second 2130A for now
       { title: [/\b1650\b/], seconds: 30 },
       { title: [/\b1720\b/], seconds: 15 },
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], seconds: 60 },
@@ -1285,7 +1288,7 @@ const nxtTags = (() => {
     await holdIfAway();
     const tags = [...document.querySelectorAll('[class*="toolbar__StyledAssetToolbar"]')].filter(visible)
       .flatMap((tb) => nxtTags.read(tb.closest('[data-nxt-toolbar]') || tb.parentElement));
-    const rule = CONFIG.updateLengths.find((r) => (!r.region || tags.includes(r.region)) && r.title.every((re) => re.test(title)));
+    const rule = CONFIG.updateLengths.find((r) => (!r.region || inRegion(r.region, tags, title)) && r.title.every((re) => re.test(title)));
     if (!rule) return `Couldn't tell which bulletin "${title}" is for, so its length wasn't set`;
     const want = rule.seconds * CONFIG.fps, tc = toTimecode(want);
     const field = await waitFor(findDurationField);
@@ -2353,7 +2356,7 @@ const nxtTags = (() => {
     // For 21XX updates the final letter is tied to the length: A = 60 s, B = 50 s.
     bulletins: [
       { region: 'NTT', tags: ['WEATHER'], title: [/\bWEATHER\b/i], error: '⚠ Darwin has no weather key number yet – nothing filled in' },
-      { region: 'NTT', title: [/\b21[03]0\b/], code: '2130A', seconds: 60 },   // Darwin: only the 60-second update for now
+      { region: 'NTT', title: [/\b21[03]0\b|\b60\s*SECS?\b/i], code: '2130A', seconds: 60 },   // Darwin: only the 60-second update for now
       { title: [/\b1650\b/], code: '1650A', letter: 'BN', seconds: 30 },          // 1650 promo – network-wide, one version
       { title: [/\b1720\b/], code: '1720A', seconds: 15 },
       { title: [/\b2100\b/, /\b60\s*SECS?\b/i], code: '2100A', seconds: 60 },   // 60-second 2100 updates (not running at the moment)
@@ -2447,7 +2450,7 @@ const nxtTags = (() => {
     return null;
   };
   const bulletinRule = (tags, title) => {
-    const rules = CONFIG.bulletins.filter((b) => !b.region || tags.includes(b.region));
+    const rules = CONFIG.bulletins.filter((b) => !b.region || inRegion(b.region, tags, title));
     return rules.find((b) => b.tags && b.tags.every((t) => tags.includes(t))) ||
       rules.find((b) => b.title && b.title.every((re) => re.test(title))) || null;
   };
