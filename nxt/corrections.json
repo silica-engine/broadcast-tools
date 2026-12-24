@@ -965,7 +965,10 @@
     "Bury Springs": "Berry Springs",
     "Burry Springs": "Berry Springs",
     "Berry Spring": "Berry Springs",
-    "Bery Springs": "Berry Springs"
+    "Bery Springs": "Berry Springs",
+    "Lauren? Lauren?": "Lauren",
+    "Lauren, Lauren": "Lauren",
+    "Lauren. Lauren.": "Lauren."
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
