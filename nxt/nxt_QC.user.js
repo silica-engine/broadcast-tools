@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         nxt QC
 // @namespace    nxt.tools
-// @version      1.40
+// @version      1.41
 // @updateURL    https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @downloadURL  https://raw.githubusercontent.com/silica-engine/broadcast-tools/main/nxt/nxt_QC.user.js
 // @description  Caption, approve and publish in nxt. Ctrl+Option+C captions (Shift: no media refresh), F re-runs corrections, N opens and captions the next QC item, A approves (publishing UPDATES first; you click Publish All), D approves and moves on, T opens the item's script. Ctrl+Alt on Windows
@@ -38,7 +38,7 @@ const NEVER_TOUCH = 'button[title^="Toggle subtitles" i], [data-icon="md-closed_
 
 const nxtTags = (() => {
   const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const cache = new WeakMap();   // header element → { names, at }
+  let cache = new WeakMap();   // header element → { names, at }
   // Also by the item's title: going to the publish page and back re-renders the header as a new element
   const byTitle = new Map();     // title → { names, at }
   const titleOf = (root) => norm(root.querySelector('[class*="toolbar__Title"] textarea, textarea')?.value).replace(/^\*\s*/, '');
@@ -132,6 +132,12 @@ const nxtTags = (() => {
     }
     return names;
   }
+  // Items can share a title but not their tags (the regional versions of one update), so whenever another
+  // item is opened from a list, by hand or by the script, nothing remembered from the last one may be used
+  const forget = () => { cache = new WeakMap(); byTitle.clear(); };
+  document.addEventListener('dblclick', (e) => {
+    if (e.target.closest?.('[data-row-container], [data-asset-tile]')) forget();
+  }, true);
   return { read, reveal };
 })();
 
@@ -1125,6 +1131,11 @@ const inRegion = (region, tags, title) => tags.includes(region) || new RegExp(`\
   // Rows skipped with "Skip to next" (someone else was in them): row key → time the skip runs out. Cleared on reload.
   const skipped = new Map();
 
+  // The other rows that were listed when QC opened its last item. Regional versions of one update share a
+  // title, so after an approval these are known to be different items, whatever their title says.
+  let otherKeys = new Set();
+  const isOtherItem = (r) => otherKeys.has(rowKey(r)) && !doneKeys.has(rowKey(r));
+
   // Always the top row (approved items drop out of the list), passing over the row that was just approved
   function pickTopRow(approved) {
     const rows = listRows();
@@ -1133,11 +1144,11 @@ const inRegion = (region, tags, title) => tags.includes(region) || new RegExp(`\
     if (approved) {
       skip = rows.find((r) => lastOpenedKey && rowKey(r) === lastOpenedKey) ||
         rows.find(isOpenRow) ||
-        (rows.filter((r) => rowHasText(r, approved)).length === 1 ? rows.find((r) => rowHasText(r, approved)) : null);
+        (rows.filter((r) => rowHasText(r, approved)).length === 1 ? rows.find((r) => rowHasText(r, approved) && !isOtherItem(r)) : null);
     }
     for (const [k, until] of skipped) if (until < now()) skipped.delete(k);
     // Approved items are never reopened, however long the list takes to drop them
-    const left = rows.filter((r) => r !== skip && !doneKeys.has(rowKey(r)) && !(holdTitle && rowHasText(r, holdTitle)));
+    const left = rows.filter((r) => r !== skip && !doneKeys.has(rowKey(r)) && !(holdTitle && rowHasText(r, holdTitle) && !isOtherItem(r)));
     const row = left.find((r) => !skipped.has(rowKey(r)));
     return row ? { row } : { done: true, allSkipped: left.length > 0 };
   }
@@ -1367,11 +1378,11 @@ const inRegion = (region, tags, title) => tags.includes(region) || new RegExp(`\
         const dropped = () => titled() < approvedTitleCount;
         if (!await waitFor(() => gone() && (!approvedTitleCount || dropped()), 4000)) {
           log('Approved row still listed – skipping it');
-          if (approvedTitleCount && !dropped()) holdTitle = lastApprovedTitle;   // can't tell it from a twin: skip that title
+          if (approvedTitleCount && !dropped()) holdTitle = lastApprovedTitle;   // skip that title, except rows known to be other items
         }
         await sleep(150);   // let the rows below shift up
       }
-      let title = '', multi = false, isScript = true, res = 'gone';
+      let title = '', multi = false, isScript = true, res = 'gone', knownOther = false;
       for (let attempt = 0; attempt < 2 && res === 'gone'; attempt++) {
         const pick = pickTopRow(approved);
         if (pick.done) {
@@ -1384,14 +1395,18 @@ const inRegion = (region, tags, title) => tags.includes(region) || new RegExp(`\
         status.busy('Opening the next item');
         log('QC next', attempt ? '(retry)' : '');
         const key = rowKey(pick.row);
+        // A row held back as possibly the approved item isn't known to be another one
+        const others = new Set(listRows().filter((r) => !(holdTitle && rowHasText(r, holdTitle) && !isOtherItem(r)))
+          .map(rowKey).filter((k) => k !== key));
+        knownOther = isOtherItem(pick.row);
         res = await openRow(key);
-        if (res === true) lastOpenedKey = key;
+        if (res === true) { lastOpenedKey = key; otherKeys = others; }
       }
       if (res !== true) return toast('The next item didn\'t open – open it yourself, then press Ctrl+Option+C', true);
       title = qcTitle = openedTitle;
-      // Last line of defence: it opened the item that was just approved (same title, and no other row in the
-      // list carries that title, so it isn't a CEC/LGC twin). Close it, never pick it again, and move on.
-      if (approved && lastApprovedTitle && title === lastApprovedTitle &&
+      // Last line of defence: it opened the item that was just approved (same title, it isn't a row already known
+      // to be another item, and no other row carries that title, so it isn't a CEC/LGC twin). Close it, never pick it again, and move on.
+      if (approved && !knownOther && lastApprovedTitle && title === lastApprovedTitle &&
           listRows().filter((r) => rowHasText(r, title)).length <= 1) {
         log('Reopened the approved item – closing it and moving on');
         if (lastOpenedKey) doneKeys.set(lastOpenedKey, now() + 30 * 60000);
