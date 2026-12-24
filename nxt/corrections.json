@@ -956,7 +956,12 @@
     "Daily Waters": "Daly Waters",
     "Daley Waters": "Daly Waters",
     "Dailey Waters": "Daly Waters",
-    "Daly Water": "Daly Waters"
+    "Daly Water": "Daly Waters",
+    "Humpty Dew": "Humpty Doo",
+    "Humpty Do": "Humpty Doo",
+    "Humpty Due": "Humpty Doo",
+    "Humpty-Doo": "Humpty Doo",
+    "Humpty Dou": "Humpty Doo"
   },
   "patterns": [
     { "match": "(?<![\\p{L}\\p{N}])ALEC(?![\\p{L}\\p{N}])", "flags": "u", "replace": "AELEC" },
